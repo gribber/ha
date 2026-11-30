@@ -25,6 +25,11 @@
         title: "Laddning slutförd"
         message: >
           Laddade {{ states('sensor.charger_energy_session')|round(1) }}kWh för {{ states('sensor.ctek_session_cost_import')|round(0, "ceil", 0) }}kr.
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.ctek_last_charge_cost
+      data:
+        value: "{{ states('sensor.ctek_session_cost_import')|round(0, 'ceil', 0) }}"
     - action: utility_meter.calibrate
       target:
         entity_id: sensor.ctek_session_cost_import

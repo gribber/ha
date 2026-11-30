@@ -47,11 +47,10 @@
         entity_id: notify.telegram_castle
       data:
         title: "Alzheimers"
+        parse_mode: plain_text
         message: >
           Stängde av {{ lights_left_on | count }} lampor som inte släckts.
-          {{ lights_left_on | join(', ')}}
-        data:
-          parse_mode: ""
+          {{ lights_left_on | join(', ') | replace('_', '\\_') }}
     - action: light.turn_off
       target:
         entity_id: "{{ lights_left_on }}"

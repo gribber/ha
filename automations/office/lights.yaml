@@ -82,10 +82,10 @@
                           target:
                             entity_id: light.office_ceiling
 
-                - alias: "Lower button pressed once"
-                  conditions: "{{ button == 'office_remote_button_2' and action == 'multi_press_1' }}"
-                  sequence:
-                    - alias: "toggle ambience lights"
-                      action: light.toggle
-                      target:
-                        entity_id: light.office_led_strip
+                # - alias: "Lower button pressed once"
+                #   conditions: "{{ button == 'office_remote_button_2' and action == 'multi_press_1' }}"
+                #   sequence:
+                #     - alias: "toggle ambience lights"
+                #       action: light.toggle
+                #       target:
+                #         entity_id: light.office_led_strip

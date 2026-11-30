@@ -128,7 +128,8 @@
                   - choose:
                       - conditions:
                           - alias: "if single press"
-                            condition: "{{ action == 'multi_press_1' }}"
+                            condition: template
+                            value_template: "{{ action == 'multi_press_1' }}"
                           - alias: "if led strip is off"
                             condition: state
                             entity_id:
@@ -146,7 +147,8 @@
 
                       - conditions:
                           - alias: "if single press"
-                            condition: "{{ action == 'multi_press_1' }}"
+                            condition: template
+                            value_template: "{{ action == 'multi_press_1' }}"
                           - alias: "if led strip is on"
                             condition: state
                             entity_id:
@@ -167,9 +169,7 @@
                               brightness: 40
 
                               
-                      - conditions:
-                          - alias: "if double or long press"
-                            condition: "{{ action in ['multi_press_2', 'long_press'] }}"
+                      - conditions: "{{ action in ['multi_press_2', 'long_press'] }}"
 
                         sequence:
                           - alias: "turn on led strip with whitish color"

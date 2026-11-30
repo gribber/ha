@@ -1,0 +1,61 @@
+- alias: "Kitchen: Jura E8 cleaning required"
+  id: 476fbe7e-fbc6-4a5a-9c3e-bcf8976b7f16
+  mode: single
+  trace:
+    stored_traces: 10
+  triggers:
+    trigger: state
+    id: time_to_clean
+    entity_id: binary_sensor.d49e55bd2ef1_alert_cleaning_alert
+    from: "off"
+    to: "on"
+
+  conditions: []
+
+  actions:
+    # - variables:
+    #     task_id: "{{ state_attr('sensor.donetick_chores_rengor_kaffemaskinen', 'task_id') }}"
+      
+    - choose:
+      - conditions:
+          - condition: trigger
+            id: time_to_clean
+        sequence:
+          - action: switch.turn_on
+            target:
+              entity_id: switch.donetick_things_coffeemaker_cleaning_needed
+
+    # - choose:
+    #   - conditions:
+    #       - condition: numeric_state
+    #         entity_id: zone.home
+    #         above: 1
+    #     sequence:
+    #       - action: donetick.complete_task
+    #         data:
+    #           completed_by: 2
+    #           task_id: "{{ task_id }}"
+
+    #   - conditions:
+    #       - condition: state
+    #         entity_id: zone.home
+    #         state: "1"
+    #     sequence:
+    #       - choose:
+    #           - conditions: "{{ states('person.linus') == 'home' }}"
+    #             sequence:
+    #               - action: donetick.complete_task
+    #                 data:
+    #                   completed_by: 1
+    #                   task_id: "{{ task_id }}"
+    #         default:
+    #           - action: donetick.complete_task
+    #             data:
+    #               completed_by: 2
+    #               task_id: "{{ task_id }}"
+
+    # # make chore visable to ha again
+    # - action: donetick.update_task
+    #   data:
+    #     task_id: "{{ task_id }}"
+    #     force_unarchive: true

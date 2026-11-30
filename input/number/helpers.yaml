@@ -108,3 +108,11 @@ dahlia_crit:
   min: 0
   max: 5
   step: 0.1
+
+ctek_last_charge_cost:
+  name: "Kostnad senaste laddning"
+  unit_of_measurement: "SEK"
+  min: 0
+  max: 300
+  step: 1
+  mode: box
