@@ -77,6 +77,91 @@
         {# 6. Output final result as a valid ISO string timestamp #}
         {{ result.best_start.isoformat() }}
 
+    # Estimated cost to charge from current SoC to the AC charge limit.
+    # Energy = (limit - SoC) * 39.2 kWh usable * 1.10 charging losses.
+    # Simulates charging at 11 kW slot by slot: cost = sum(kWh in slot * (spot incl. VAT + additions)).
+    - name: "EV Charge Cost Optimal"
+      unique_id: ev_charge_cost_optimal
+      unit_of_measurement: "SEK"
+      device_class: monetary
+      icon: mdi:cash-clock
+      state: >
+        {% set capacity_kwh = 39.2 %}{% set loss_factor = 1.10 %}{% set power_kw = 11 %}
+        {% set soc = states('sensor.kona_ev_battery_level') | float(0) %}
+        {% set limit = states('number.kona_ac_charging_limit') | float(100) %}
+        {% set energy = ([0, limit - soc] | max) / 100 * capacity_kwh * loss_factor %}
+        {% set additions = states('sensor.electricity_price_additions_total') | float(0) %}
+        {% set start = as_datetime(states('sensor.ev_optimal_charge_start_time')) %}
+        {% set prices = (state_attr('sensor.nordpool_se2', 'raw_today') or []) + (state_attr('sensor.nordpool_se2', 'raw_tomorrow') or []) %}
+        {% set ns = namespace(remaining=energy, cost=0.0) %}
+        {% for slot in prices %}
+          {% set s = as_datetime(slot.start) | as_local %}
+          {% set e = as_datetime(slot.end) | as_local %}
+          {% if ns.remaining > 0 and e > start %}
+            {% set hours = (e - ([s, start] | max)).total_seconds() / 3600 %}
+            {% set kwh = [ns.remaining, power_kw * hours] | min %}
+            {% set ns.cost = ns.cost + kwh * (slot.value | float(0) + additions) %}
+            {% set ns.remaining = ns.remaining - kwh %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.cost | round(2) if ns.remaining <= 0.001 else none }}
+      availability: >
+        {{ has_value('sensor.kona_ev_battery_level') and has_value('sensor.ev_optimal_charge_start_time')
+           and has_value('sensor.electricity_price_additions_total') }}
+      attributes:
+        energy_kwh: >
+          {{ (([0, states('number.kona_ac_charging_limit') | float(100) - states('sensor.kona_ev_battery_level') | float(0)] | max)
+              / 100 * 39.2 * 1.10) | round(1) }}
+        average_price: >
+          {% set kwh = ([0, states('number.kona_ac_charging_limit') | float(100) - states('sensor.kona_ev_battery_level') | float(0)] | max) / 100 * 39.2 * 1.10 %}
+          {{ (states(this.entity_id) | float(0) / kwh) | round(3) if kwh > 0 and is_number(states(this.entity_id)) else none }}
+        charge_start: "{{ states('sensor.ev_optimal_charge_start_time') }}"
+        charge_end: >
+          {% set kwh = ([0, states('number.kona_ac_charging_limit') | float(100) - states('sensor.kona_ev_battery_level') | float(0)] | max) / 100 * 39.2 * 1.10 %}
+          {% set start = as_datetime(states('sensor.ev_optimal_charge_start_time')) %}
+          {{ (start + timedelta(hours=kwh / 11)).isoformat() if start is not none else none }}
+
+    - name: "EV Charge Cost Now"
+      unique_id: ev_charge_cost_now
+      unit_of_measurement: "SEK"
+      device_class: monetary
+      icon: mdi:cash-fast
+      state: >
+        {% set capacity_kwh = 39.2 %}{% set loss_factor = 1.10 %}{% set power_kw = 11 %}
+        {% set soc = states('sensor.kona_ev_battery_level') | float(0) %}
+        {% set limit = states('number.kona_ac_charging_limit') | float(100) %}
+        {% set energy = ([0, limit - soc] | max) / 100 * capacity_kwh * loss_factor %}
+        {% set additions = states('sensor.electricity_price_additions_total') | float(0) %}
+        {% set start = now() %}
+        {% set prices = (state_attr('sensor.nordpool_se2', 'raw_today') or []) + (state_attr('sensor.nordpool_se2', 'raw_tomorrow') or []) %}
+        {% set ns = namespace(remaining=energy, cost=0.0) %}
+        {% for slot in prices %}
+          {% set s = as_datetime(slot.start) | as_local %}
+          {% set e = as_datetime(slot.end) | as_local %}
+          {% if ns.remaining > 0 and e > start %}
+            {% set hours = (e - ([s, start] | max)).total_seconds() / 3600 %}
+            {% set kwh = [ns.remaining, power_kw * hours] | min %}
+            {% set ns.cost = ns.cost + kwh * (slot.value | float(0) + additions) %}
+            {% set ns.remaining = ns.remaining - kwh %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.cost | round(2) if ns.remaining <= 0.001 else none }}
+      availability: >
+        {{ has_value('sensor.kona_ev_battery_level') and has_value('sensor.electricity_price_additions_total') }}
+      attributes:
+        energy_kwh: >
+          {{ (([0, states('number.kona_ac_charging_limit') | float(100) - states('sensor.kona_ev_battery_level') | float(0)] | max)
+              / 100 * 39.2 * 1.10) | round(1) }}
+        average_price: >
+          {% set kwh = ([0, states('number.kona_ac_charging_limit') | float(100) - states('sensor.kona_ev_battery_level') | float(0)] | max) / 100 * 39.2 * 1.10 %}
+          {{ (states(this.entity_id) | float(0) / kwh) | round(3) if kwh > 0 and is_number(states(this.entity_id)) else none }}
+        charge_end: >
+          {% set kwh = ([0, states('number.kona_ac_charging_limit') | float(100) - states('sensor.kona_ev_battery_level') | float(0)] | max) / 100 * 39.2 * 1.10 %}
+          {{ (now() + timedelta(hours=kwh / 11)).isoformat() }}
+        extra_cost_vs_optimal: >
+          {% set a = states(this.entity_id) %}{% set b = states('sensor.ev_charge_cost_optimal') %}
+          {{ (a | float - b | float) | round(2) if is_number(a) and is_number(b) else none }}
+
   binary_sensor:
     - name: "EV Charge Time Insufficient"
       unique_id: ev_charge_time_insufficient
