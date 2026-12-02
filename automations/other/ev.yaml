@@ -1,7 +1,9 @@
 # Ask Linus and Bella whether to charge now or at the optimal (cheapest) time when the car is plugged in.
-# The charger starts charging on plug-in, so "now" (and the 15 min default) needs no charger action.
-# "Optimalt" pauses by setting number.charger_maximum_current to 0 A (session stays open, status SuspendedEVSE),
-# and ev_resume_paused_charging restores the saved current at the scheduled start.
+# The charger starts charging on plug-in, so "now" needs no charger action.
+# If nobody answers within 15 min, input_select.ev_charge_default_mode decides.
+# "Optimalt" pauses by setting number.charger_session_current_limit (OCPP TxProfile bound to the running
+# transaction) to 0 A -> status SuspendedEVSE. ev_resume_paused_charging raises it back to max at the scheduled start.
+# The station-wide number.charger_maximum_current (ChargePointMaxProfile) is rejected by this CTEK, so it is not used.
 - alias: ev_charger_connected_choose_charge_mode
   id: c26cb734-17d7-45df-8fad-e611d6eee931
   mode: restart
@@ -28,6 +30,7 @@
     - variables:
         now_id: "EV_NOW_{{ context.id }}"
         opt_id: "EV_OPT_{{ context.id }}"
+        default_opt: "{{ is_state('input_select.ev_charge_default_mode', 'Optimalt') }}"
         cost_now: "{{ states('sensor.ev_charge_cost_now') }}"
         cost_opt: "{{ states('sensor.ev_charge_cost_optimal') }}"
         saving: "{{ state_attr('sensor.ev_charge_cost_now', 'extra_cost_vs_optimal') }}"
@@ -52,7 +55,7 @@
           Ladda nu: {{ cost_now_txt }} (klar {{ end_now_txt }})
           Optimalt: {{ cost_opt_txt }}, start {{ opt_start_txt }}{% if is_number(saving) and saving | float > 0 %} (sparar {{ saving | round(0) | int }} kr){% endif %}
           {% if insufficient %}⚠️ Laddningen hinner inte bli klar till {{ states('input_datetime.ev_charge_complete_time')[:5] }}.
-          {% endif %}{% if is_number(energy) %}Ca {{ energy }} kWh. {% endif %}Inget val inom 15 min → laddar nu.
+          {% endif %}{% if is_number(energy) %}Ca {{ energy }} kWh. {% endif %}Inget val inom 15 min → {{ 'optimalt' if default_opt else 'laddar nu' }}.
         data:
           tag: ev_charge_choice
           actions:
@@ -87,19 +90,15 @@
       value_template: "{{ wait.trigger is none or wait.trigger.platform != 'state' }}"
 
     - variables:
+        timed_out: "{{ wait.trigger is none }}"
         choice: >
-          {% if wait.trigger is none %}timeout
+          {% if wait.trigger is none %}{{ 'optimal' if default_opt else 'now' }}
           {% elif wait.trigger.event.data.action == opt_id %}optimal
           {% else %}now{% endif %}
         can_defer: >
           {% set s = as_datetime(opt_start) %}
           {{ s is not none and s > now() + timedelta(minutes=15) }}
-    - variables:
-        now_msg: >
-          {% if choice == 'timeout' %}Inget val gjordes – laddar nu. {% elif choice == 'optimal' %}Optimal tid är redan nu – laddar direkt. {% endif %}Ca {{ cost_now_txt }}, klar {{ end_now_txt }}.
-        prev_current: >
-          {% set c = states('number.charger_maximum_current') %}
-          {{ c | float if is_number(c) and c | float > 0 else state_attr('number.charger_maximum_current', 'max') | float(16) }}
+        prefix: "{{ 'Inget val gjordes – ' if timed_out else '' }}"
 
     - if: "{{ choice == 'optimal' and can_defer }}"
       then:
@@ -107,16 +106,11 @@
         - action: number.set_value
           continue_on_error: true
           target:
-            entity_id: number.charger_maximum_current
+            entity_id: number.charger_session_current_limit
           data:
             value: 0
-        - if: "{{ states('number.charger_maximum_current') | float(-1) == 0 }}"
+        - if: "{{ states('number.charger_session_current_limit') | float(-1) == 0 }}"
           then:
-            - action: input_number.set_value
-              target:
-                entity_id: input_number.ev_charger_current_before_pause
-              data:
-                value: "{{ prev_current }}"
             - action: input_datetime.set_datetime
               target:
                 entity_id: input_datetime.ev_scheduled_charge_start
@@ -128,7 +122,7 @@
             - action: notify.family
               data:
                 title: "Laddning schemalagd"
-                message: "Startar {{ opt_start_txt }}, ca {{ cost_opt_txt }}."
+                message: "{{ prefix }}Startar {{ opt_start_txt }}, ca {{ cost_opt_txt }}."
                 data:
                   tag: ev_charge_selection
           else:
@@ -142,7 +136,8 @@
         - action: notify.family
           data:
             title: "Laddar nu"
-            message: "{{ now_msg }}"
+            message: >
+              {{ prefix }}{% if choice == 'optimal' %}Optimal tid är redan nu – laddar direkt. {% endif %}Ca {{ cost_now_txt }}, klar {{ end_now_txt }}.
             data:
               tag: ev_charge_selection
 
@@ -181,20 +176,38 @@
            or as_timestamp(states('input_datetime.ev_scheduled_charge_start'), 0) <= as_timestamp(now()) }}
 
   actions:
-    - action: number.set_value
-      target:
-        entity_id: number.charger_maximum_current
-      data:
-        value: >
-          {% set c = states('input_number.ev_charger_current_before_pause') | float(0) %}
-          {{ c if c > 0 else state_attr('number.charger_maximum_current', 'max') | float(16) }}
-    - action: input_boolean.turn_off
-      target:
-        entity_id: input_boolean.ev_charge_paused
     - if: "{{ trigger.id == 'unplugged' }}"
       then:
+        # The TxProfile ended with the transaction; nothing to restore on the charger
+        - action: input_boolean.turn_off
+          target:
+            entity_id: input_boolean.ev_charge_paused
         - action: notify.family
           data:
             message: clear_notification
             data:
               tag: ev_charge_selection
+      else:
+        # After a restart the OCPP entity needs the charger to reconnect first
+        - wait_template: "{{ has_value('number.charger_session_current_limit') }}"
+          timeout: "00:10:00"
+          continue_on_timeout: true
+        - variables:
+            target_amps: "{{ state_attr('number.charger_session_current_limit', 'max') | float(16) }}"
+        - action: number.set_value
+          continue_on_error: true
+          target:
+            entity_id: number.charger_session_current_limit
+          data:
+            value: "{{ target_amps }}"
+        - action: input_boolean.turn_off
+          target:
+            entity_id: input_boolean.ev_charge_paused
+        - if: "{{ states('number.charger_session_current_limit') | float(-1) != target_amps }}"
+          then:
+            - action: notify.family
+              data:
+                title: "Kunde inte starta laddningen"
+                message: "Laddboxen nekade att återuppta laddningen. Kontrollera laddboxen."
+                data:
+                  tag: ev_charge_selection

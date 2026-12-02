@@ -1,0 +1,6 @@
+ev_charge_default_mode:
+  name: "EV-laddning standardval"
+  icon: mdi:ev-station
+  options:
+    - "Ladda nu"
+    - "Optimalt"
