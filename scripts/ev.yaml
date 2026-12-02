@@ -1,0 +1,122 @@
+# EV charge mode choice, used by the plug-in automation (automations/other/ev.yaml) and the dashboard buttons.
+# Pausing uses number.charger_session_current_limit (OCPP TxProfile on the running session):
+# 0 A = paused (SuspendedEVSE), max = charging. Both scripts fire ev_charge_mode_selected so a pending
+# plug-in question notification is closed when the choice comes from the dashboard.
+ev_charge_now:
+  alias: ev_charge_now
+  icon: mdi:flash
+  mode: restart
+  fields:
+    prefix:
+      description: Text before the confirmation, e.g. "Inget val gjordes – "
+      example: "Inget val gjordes – "
+    note:
+      description: Extra note in the confirmation
+      example: "Optimal tid är redan nu – laddar direkt. "
+  sequence:
+    - event: ev_charge_mode_selected
+      event_data:
+        choice: now
+    - if: "{{ is_state('input_boolean.ev_charge_paused', 'on') }}"
+      then:
+        - variables:
+            target_amps: "{{ state_attr('number.charger_session_current_limit', 'max') | float(16) }}"
+        - action: number.set_value
+          continue_on_error: true
+          target:
+            entity_id: number.charger_session_current_limit
+          data:
+            value: "{{ target_amps }}"
+        - action: input_boolean.turn_off
+          target:
+            entity_id: input_boolean.ev_charge_paused
+    - if: "{{ has_value('number.charger_session_current_limit') and states('number.charger_session_current_limit') | float(-1) == 0 }}"
+      then:
+        - action: notify.family
+          data:
+            title: "Kunde inte starta laddningen"
+            message: "Laddboxen nekade att återuppta laddningen. Kontrollera laddboxen."
+            data:
+              tag: ev_charge_selection
+      else:
+        - action: notify.family
+          data:
+            title: "Laddar nu"
+            message: >
+              {% set c = states('sensor.ev_charge_cost_now') %}
+              {% set e = as_datetime(state_attr('sensor.ev_charge_cost_now', 'charge_end')) %}
+              {{ prefix | default('') }}{{ note | default('') }}Ca {{ c | round(0) | int ~ ' kr' if is_number(c) else 'okänd kostnad' }}, klar {{ (e | as_local).strftime('%H:%M') if e is not none else '?' }}.
+            data:
+              tag: ev_charge_selection
+    - delay: "00:15:00"
+    - action: notify.family
+      data:
+        message: clear_notification
+        data:
+          tag: ev_charge_selection
+
+ev_charge_optimal:
+  alias: ev_charge_optimal
+  icon: mdi:cash-clock
+  mode: restart
+  fields:
+    prefix:
+      description: Text before the confirmation, e.g. "Inget val gjordes – "
+      example: "Inget val gjordes – "
+  sequence:
+    - event: ev_charge_mode_selected
+      event_data:
+        choice: optimal
+    - variables:
+        opt_start: "{{ states('sensor.ev_optimal_charge_start_time') }}"
+        can_defer: >
+          {% set s = as_datetime(opt_start) %}
+          {{ s is not none and s > now() + timedelta(minutes=15) }}
+        opt_start_txt: >
+          {% set s = as_datetime(opt_start) %}
+          {% if s is none %}okänd tid
+          {% else %}{% set s = s | as_local %}{{ ('imorgon ' if s.date() != now().date() else '') ~ s.strftime('%H:%M') }}{% endif %}
+        cost_opt: "{{ states('sensor.ev_charge_cost_optimal') }}"
+    - if: "{{ not can_defer }}"
+      then:
+        - action: script.ev_charge_now
+          data:
+            prefix: "{{ prefix | default('') }}"
+            note: "Optimal tid är redan nu – laddar direkt. "
+        - stop: "Optimal window already started"
+    - action: number.set_value
+      continue_on_error: true
+      target:
+        entity_id: number.charger_session_current_limit
+      data:
+        value: 0
+    - if: "{{ states('number.charger_session_current_limit') | float(-1) == 0 }}"
+      then:
+        - action: input_datetime.set_datetime
+          target:
+            entity_id: input_datetime.ev_scheduled_charge_start
+          data:
+            timestamp: "{{ as_timestamp(opt_start) }}"
+        - action: input_boolean.turn_on
+          target:
+            entity_id: input_boolean.ev_charge_paused
+        - action: notify.family
+          data:
+            title: "Laddning schemalagd"
+            message: >
+              {{ prefix | default('') }}Startar {{ opt_start_txt }}, ca {{ cost_opt | round(0) | int ~ ' kr' if is_number(cost_opt) else 'okänd kostnad' }}.
+            data:
+              tag: ev_charge_selection
+      else:
+        - action: notify.family
+          data:
+            title: "Kunde inte pausa – laddar nu"
+            message: "Laddboxen nekade pausen (är bilen ansluten?)."
+            data:
+              tag: ev_charge_selection
+    - delay: "00:15:00"
+    - action: notify.family
+      data:
+        message: clear_notification
+        data:
+          tag: ev_charge_selection

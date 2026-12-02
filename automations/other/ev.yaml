@@ -1,5 +1,5 @@
 # Ask Linus and Bella whether to charge now or at the optimal (cheapest) time when the car is plugged in.
-# The charger starts charging on plug-in, so "now" needs no charger action.
+# The charger starts charging on plug-in; the actual handling is in scripts/ev.yaml (also used by dashboard buttons).
 # If nobody answers within 15 min, input_select.ev_charge_default_mode decides.
 # "Optimalt" pauses by setting number.charger_session_current_limit (OCPP TxProfile bound to the running
 # transaction) to 0 A -> status SuspendedEVSE. ev_resume_paused_charging raises it back to max at the scheduled start.
@@ -76,6 +76,9 @@
         - trigger: state
           entity_id: sensor.charger_status_connector
           to: "Available"
+        # Choice made from the dashboard (script.ev_charge_now / script.ev_charge_optimal)
+        - trigger: event
+          event_type: ev_charge_mode_selected
       timeout: "00:15:00"
       continue_on_timeout: true
 
@@ -85,68 +88,26 @@
         data:
           tag: ev_charge_choice
 
-    # Unplugged before a choice was made: nothing more to do
+    # Unplugged, or already chosen from the dashboard (the script handles it): nothing more to do
     - condition: template
-      value_template: "{{ wait.trigger is none or wait.trigger.platform != 'state' }}"
+      value_template: >
+        {{ wait.trigger is none
+           or (wait.trigger.platform == 'event' and wait.trigger.event.event_type == 'mobile_app_notification_action') }}
 
     - variables:
-        timed_out: "{{ wait.trigger is none }}"
         choice: >
           {% if wait.trigger is none %}{{ 'optimal' if default_opt else 'now' }}
           {% elif wait.trigger.event.data.action == opt_id %}optimal
           {% else %}now{% endif %}
-        can_defer: >
-          {% set s = as_datetime(opt_start) %}
-          {{ s is not none and s > now() + timedelta(minutes=15) }}
-        prefix: "{{ 'Inget val gjordes – ' if timed_out else '' }}"
+        prefix: "{{ 'Inget val gjordes – ' if wait.trigger is none else '' }}"
 
-    - if: "{{ choice == 'optimal' and can_defer }}"
-      then:
-        # Try to pause first; the OCPP number reverts and raises if the charger rejects the limit
-        - action: number.set_value
-          continue_on_error: true
-          target:
-            entity_id: number.charger_session_current_limit
-          data:
-            value: 0
-        - if: "{{ states('number.charger_session_current_limit') | float(-1) == 0 }}"
-          then:
-            - action: input_datetime.set_datetime
-              target:
-                entity_id: input_datetime.ev_scheduled_charge_start
-              data:
-                timestamp: "{{ as_timestamp(opt_start) }}"
-            - action: input_boolean.turn_on
-              target:
-                entity_id: input_boolean.ev_charge_paused
-            - action: notify.family
-              data:
-                title: "Laddning schemalagd"
-                message: "{{ prefix }}Startar {{ opt_start_txt }}, ca {{ cost_opt_txt }}."
-                data:
-                  tag: ev_charge_selection
-          else:
-            - action: notify.family
-              data:
-                title: "Kunde inte pausa – laddar nu"
-                message: "Laddboxen nekade pausen. Ca {{ cost_now_txt }}, klar {{ end_now_txt }}."
-                data:
-                  tag: ev_charge_selection
-      else:
-        - action: notify.family
-          data:
-            title: "Laddar nu"
-            message: >
-              {{ prefix }}{% if choice == 'optimal' %}Optimal tid är redan nu – laddar direkt. {% endif %}Ca {{ cost_now_txt }}, klar {{ end_now_txt }}.
-            data:
-              tag: ev_charge_selection
-
-    - delay: "00:15:00"
-    - action: notify.family
+    # Charger handling, confirmation and its 15 min clear live in scripts/ev.yaml
+    - action: script.turn_on
+      target:
+        entity_id: "script.ev_charge_{{ choice }}"
       data:
-        message: clear_notification
-        data:
-          tag: ev_charge_selection
+        variables:
+          prefix: "{{ prefix }}"
 
 - alias: ev_resume_paused_charging
   id: 9a805cd9-9d7e-4ba0-a7fb-d0adad61ec8a
