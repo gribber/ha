@@ -60,5 +60,45 @@
           {% endfor %}
         {% endif %}
 
-        {# 5. Output final result as a valid ISO string timestamp #}
-        {{ result.best_start.isoformat() if result.best_start is not none else none }}
+        {# 5. Fallback: no window fits (e.g. not enough time before deadline) -> start in current timeslot #}
+        {% if result.best_start is none %}
+          {% set current = namespace(start=none) %}
+          {% for slot in all_prices %}
+            {% set s = as_datetime(slot.start) | as_local %}
+            {% set e = as_datetime(slot.end) | as_local %}
+            {% if s <= now() < e %}
+              {% set current.start = s %}
+            {% endif %}
+          {% endfor %}
+          {% set result.best_start = current.start if current.start is not none
+               else now().replace(minute=(now().minute // 15) * 15, second=0, microsecond=0) %}
+        {% endif %}
+
+        {# 6. Output final result as a valid ISO string timestamp #}
+        {{ result.best_start.isoformat() }}
+
+  binary_sensor:
+    - name: "EV Charge Time Insufficient"
+      unique_id: ev_charge_time_insufficient
+      device_class: problem
+      icon: mdi:clock-alert-outline
+      # on = deadline is active and charging from now still won't finish in time
+      state: >
+        {% set required = states('sensor.kona_estimated_station_charge_duration') | float(0) %}
+        {% set target_today = today_at(states('input_datetime.ev_charge_complete_time')) | as_local %}
+        {% set deadline = target_today + timedelta(days=1) if now() > target_today else target_today %}
+        {% set available = (deadline - now()).total_seconds() / 60 %}
+        {{ is_state('input_boolean.ev_charge_before_time', 'on') and required > available }}
+      attributes:
+        required_minutes: "{{ states('sensor.kona_estimated_station_charge_duration') | float(0) | round(0) }}"
+        available_minutes: >
+          {% set target_today = today_at(states('input_datetime.ev_charge_complete_time')) | as_local %}
+          {% set deadline = target_today + timedelta(days=1) if now() > target_today else target_today %}
+          {{ ((deadline - now()).total_seconds() / 60) | round(0) }}
+        shortfall_minutes: >
+          {% set required = states('sensor.kona_estimated_station_charge_duration') | float(0) %}
+          {% set target_today = today_at(states('input_datetime.ev_charge_complete_time')) | as_local %}
+          {% set deadline = target_today + timedelta(days=1) if now() > target_today else target_today %}
+          {{ [0, required - (deadline - now()).total_seconds() / 60] | max | round(0) }}
+        estimated_completion: >
+          {{ (now() + timedelta(minutes=states('sensor.kona_estimated_station_charge_duration') | float(0))).isoformat() }}
