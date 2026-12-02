@@ -95,22 +95,28 @@
           {% set s = as_datetime(opt_start) %}
           {{ s is not none and s > now() + timedelta(minutes=15) }}
     - variables:
-        defer: "{{ choice == 'optimal' and can_defer }}"
-        confirm_title: "{{ 'Laddning schemalagd' if defer else 'Laddar nu' }}"
-        confirm_msg: >
-          {% if defer %}Startar {{ opt_start_txt }}, ca {{ cost_opt_txt }}.
-          {% else %}{% if choice == 'timeout' %}Inget val gjordes – laddar nu. {% elif choice == 'optimal' %}Optimal tid är redan nu – laddar direkt. {% endif %}Ca {{ cost_now_txt }}, klar {{ end_now_txt }}.{% endif %}
+        now_msg: >
+          {% if choice == 'timeout' %}Inget val gjordes – laddar nu. {% elif choice == 'optimal' %}Optimal tid är redan nu – laddar direkt. {% endif %}Ca {{ cost_now_txt }}, klar {{ end_now_txt }}.
+        prev_current: >
+          {% set c = states('number.charger_maximum_current') %}
+          {{ c | float if is_number(c) and c | float > 0 else state_attr('number.charger_maximum_current', 'max') | float(16) }}
 
-    - choose:
-        - conditions: "{{ defer }}"
-          sequence:
+    - if: "{{ choice == 'optimal' and can_defer }}"
+      then:
+        # Try to pause first; the OCPP number reverts and raises if the charger rejects the limit
+        - action: number.set_value
+          continue_on_error: true
+          target:
+            entity_id: number.charger_maximum_current
+          data:
+            value: 0
+        - if: "{{ states('number.charger_maximum_current') | float(-1) == 0 }}"
+          then:
             - action: input_number.set_value
               target:
                 entity_id: input_number.ev_charger_current_before_pause
               data:
-                value: >
-                  {% set c = states('number.charger_maximum_current') %}
-                  {{ c | float if is_number(c) and c | float > 0 else state_attr('number.charger_maximum_current', 'max') | float(16) }}
+                value: "{{ prev_current }}"
             - action: input_datetime.set_datetime
               target:
                 entity_id: input_datetime.ev_scheduled_charge_start
@@ -119,18 +125,26 @@
             - action: input_boolean.turn_on
               target:
                 entity_id: input_boolean.ev_charge_paused
-            - action: number.set_value
-              target:
-                entity_id: number.charger_maximum_current
+            - action: notify.family
               data:
-                value: 0
-
-    - action: notify.family
-      data:
-        title: "{{ confirm_title }}"
-        message: "{{ confirm_msg }}"
-        data:
-          tag: ev_charge_selection
+                title: "Laddning schemalagd"
+                message: "Startar {{ opt_start_txt }}, ca {{ cost_opt_txt }}."
+                data:
+                  tag: ev_charge_selection
+          else:
+            - action: notify.family
+              data:
+                title: "Kunde inte pausa – laddar nu"
+                message: "Laddboxen nekade pausen. Ca {{ cost_now_txt }}, klar {{ end_now_txt }}."
+                data:
+                  tag: ev_charge_selection
+      else:
+        - action: notify.family
+          data:
+            title: "Laddar nu"
+            message: "{{ now_msg }}"
+            data:
+              tag: ev_charge_selection
 
     - delay: "00:15:00"
     - action: notify.family
