@@ -1,7 +1,7 @@
 # Ask Linus and Bella whether to charge now or at the optimal (cheapest) time when the car is plugged in.
 # The charger starts charging on plug-in; the actual handling is in scripts/ev.yaml (also used by dashboard buttons).
 # If nobody answers within 15 min, input_select.ev_charge_default_mode decides.
-# "Optimalt" pauses by setting number.charger_session_current_limit (OCPP TxProfile bound to the running
+# "Bästa tiden" pauses by setting number.charger_session_current_limit (OCPP TxProfile bound to the running
 # transaction) to 0 A -> status SuspendedEVSE. ev_resume_paused_charging raises it back to max at the scheduled start.
 # The station-wide number.charger_maximum_current (ChargePointMaxProfile) is rejected by this CTEK, so it is not used.
 - alias: ev_charger_connected_choose_charge_mode
@@ -25,12 +25,12 @@
       state: "off"
 
   actions:
-    # Give the charger/car a moment to settle and the car integration to report SoC
-    - delay: "00:00:30"
+    # Short settle; the charger reports over MQTT right away
+    - delay: "00:00:05"
     - variables:
         now_id: "EV_NOW_{{ context.id }}"
         opt_id: "EV_OPT_{{ context.id }}"
-        default_opt: "{{ is_state('input_select.ev_charge_default_mode', 'Optimalt') }}"
+        default_opt: "{{ is_state('input_select.ev_charge_default_mode', 'Bästa tiden') }}"
         cost_now: "{{ states('sensor.ev_charge_cost_now') }}"
         cost_opt: "{{ states('sensor.ev_charge_cost_optimal') }}"
         saving: "{{ state_attr('sensor.ev_charge_cost_now', 'extra_cost_vs_optimal') }}"
@@ -53,16 +53,16 @@
         title: "Bilen är ansluten"
         message: >
           Ladda nu: {{ cost_now_txt }} (klar {{ end_now_txt }})
-          Optimalt: {{ cost_opt_txt }}, start {{ opt_start_txt }}{% if is_number(saving) and saving | float > 0 %} (sparar {{ saving | round(0) | int }} kr){% endif %}
+          Bästa tiden: {{ cost_opt_txt }}, start {{ opt_start_txt }}{% if is_number(saving) and saving | float > 0 %} (sparar {{ saving | round(0) | int }} kr){% endif %}
           {% if insufficient %}⚠️ Laddningen hinner inte bli klar till {{ states('input_datetime.ev_charge_complete_time')[:5] }}.
-          {% endif %}{% if is_number(energy) %}Ca {{ energy }} kWh. {% endif %}Inget val inom 15 min → {{ 'optimalt' if default_opt else 'laddar nu' }}.
+          {% endif %}{% if is_number(energy) %}Ca {{ energy }} kWh. {% endif %}Inget val inom 15 min → {{ 'bästa tiden' if default_opt else 'laddar nu' }}.
         data:
           tag: ev_charge_choice
           actions:
             - action: "{{ now_id }}"
               title: "Ladda nu"
             - action: "{{ opt_id }}"
-              title: "Optimalt {{ opt_start_txt }}"
+              title: "Bästa tiden {{ opt_start_txt }}"
 
     - wait_for_trigger:
         - trigger: event

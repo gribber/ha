@@ -3,4 +3,4 @@ ev_charge_default_mode:
   icon: mdi:ev-station
   options:
     - "Ladda nu"
-    - "Optimalt"
+    - "Bästa tiden"

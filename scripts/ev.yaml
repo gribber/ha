@@ -12,12 +12,16 @@ ev_charge_now:
       example: "Inget val gjordes – "
     note:
       description: Extra note in the confirmation
-      example: "Optimal tid är redan nu – laddar direkt. "
+      example: "Bästa tiden är redan nu – laddar direkt. "
   sequence:
     - event: ev_charge_mode_selected
       event_data:
         choice: now
-    - if: "{{ is_state('input_boolean.ev_charge_paused', 'on') }}"
+    # Resume after a scheduled pause (flag on) or a manual pause (limit below max, flag off)
+    - if: >
+        {{ is_state('input_boolean.ev_charge_paused', 'on')
+           or (has_value('number.charger_session_current_limit')
+               and states('number.charger_session_current_limit') | float(0) < state_attr('number.charger_session_current_limit', 'max') | float(16)) }}
       then:
         - variables:
             target_amps: "{{ state_attr('number.charger_session_current_limit', 'max') | float(16) }}"
@@ -82,7 +86,7 @@ ev_charge_optimal:
         - action: script.ev_charge_now
           data:
             prefix: "{{ prefix | default('') }}"
-            note: "Optimal tid är redan nu – laddar direkt. "
+            note: "Bästa tiden är redan nu – laddar direkt. "
         - stop: "Optimal window already started"
     - action: number.set_value
       continue_on_error: true
@@ -114,6 +118,40 @@ ev_charge_optimal:
             message: "Laddboxen nekade pausen (är bilen ansluten?)."
             data:
               tag: ev_charge_selection
+    - delay: "00:15:00"
+    - action: notify.family
+      data:
+        message: clear_notification
+        data:
+          tag: ev_charge_selection
+
+# Open-ended pause: no automatic resume (cancels any scheduled start). Resume with script.ev_charge_now.
+ev_charge_pause:
+  alias: ev_charge_pause
+  icon: mdi:pause
+  mode: restart
+  sequence:
+    - event: ev_charge_mode_selected
+      event_data:
+        choice: pause
+    - action: number.set_value
+      continue_on_error: true
+      target:
+        entity_id: number.charger_session_current_limit
+      data:
+        value: 0
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.ev_charge_paused
+    - action: notify.family
+      data:
+        title: >
+          {{ 'Laddning pausad' if states('number.charger_session_current_limit') | float(-1) == 0 else 'Kunde inte pausa' }}
+        message: >
+          {{ 'Tryck Ladda nu för att fortsätta.' if states('number.charger_session_current_limit') | float(-1) == 0
+             else 'Laddboxen nekade pausen (är bilen ansluten?).' }}
+        data:
+          tag: ev_charge_selection
     - delay: "00:15:00"
     - action: notify.family
       data:
