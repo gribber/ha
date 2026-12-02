@@ -170,6 +170,35 @@
           {% set a = states(this.entity_id) %}{% set b = states('sensor.ev_charge_cost_optimal') %}
           {{ (a | float - b | float) | round(2) if is_number(a) and is_number(b) else none }}
 
+    # Human-readable charging status for the dashboard; attribute mode = now | best | paused | none
+    # (which of the Ladda nu / Bästa tiden / Pausa buttons is active, see scripts/ev.yaml)
+    - name: "EV Charge Status"
+      unique_id: 00204064-a993-47f7-9a47-93f0286f507a
+      state: >
+        {% set s = states('sensor.charger_status_connector') %}
+        {% set lim = states('number.charger_session_current_limit') %}
+        {% if s in ['Available', 'unavailable', 'unknown'] %}Ej ansluten
+        {% elif is_state('input_boolean.ev_charge_paused', 'on') %}Väntar på bästa tiden (start {{ as_timestamp(states('input_datetime.ev_scheduled_charge_start'), 0) | timestamp_custom('%H:%M') }})
+        {% elif is_number(lim) and lim | float == 0 %}Pausad
+        {% elif s == 'Charging' %}Laddar – {{ states('sensor.charger_power_active_import') | float(0) | round(1) }} kW
+        {% elif s == 'SuspendedEV' %}Ansluten – bilen tar inte emot (full?)
+        {% elif s == 'SuspendedEVSE' %}Pausad av laddboxen
+        {% elif s == 'Preparing' %}Förbereder
+        {% elif s == 'Finishing' %}Avslutar
+        {% elif s == 'Faulted' %}Fel på laddboxen
+        {% else %}{{ s }}{% endif %}
+      icon: >
+        {% set m = this.attributes.get('mode', 'none') if this is defined and this.attributes is defined else 'none' %}
+        {{ {'now': 'mdi:ev-station', 'best': 'mdi:timer-sand', 'paused': 'mdi:pause-circle'}.get(m, 'mdi:power-plug-off') }}
+      attributes:
+        mode: >
+          {% set s = states('sensor.charger_status_connector') %}
+          {% set lim = states('number.charger_session_current_limit') %}
+          {% if s in ['Available', 'unavailable', 'unknown', 'Faulted'] %}none
+          {% elif is_state('input_boolean.ev_charge_paused', 'on') %}best
+          {% elif is_number(lim) and lim | float == 0 %}paused
+          {% else %}now{% endif %}
+
   binary_sensor:
     - name: "EV Charge Time Insufficient"
       unique_id: cc639ce4-40f4-4ece-8cfb-111d00f11091
