@@ -1,0 +1,7 @@
+ev_charger_current_before_pause:
+  name: "Laddström före paus"
+  icon: mdi:current-ac
+  min: 0
+  max: 32
+  step: 1
+  unit_of_measurement: "A"

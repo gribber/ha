@@ -1,0 +1,186 @@
+# Ask Linus and Bella whether to charge now or at the optimal (cheapest) time when the car is plugged in.
+# The charger starts charging on plug-in, so "now" (and the 15 min default) needs no charger action.
+# "Optimalt" pauses by setting number.charger_maximum_current to 0 A (session stays open, status SuspendedEVSE),
+# and ev_resume_paused_charging restores the saved current at the scheduled start.
+- alias: ev_charger_connected_choose_charge_mode
+  id: c26cb734-17d7-45df-8fad-e611d6eee931
+  mode: restart
+  trace:
+    stored_traces: 10
+  triggers:
+    - trigger: state
+      entity_id: sensor.charger_status_connector
+      from: "Available"
+      to:
+        - "Preparing"
+        - "Charging"
+        - "SuspendedEV"
+        - "SuspendedEVSE"
+
+  conditions:
+    - condition: state
+      entity_id: input_boolean.ev_charge_paused
+      state: "off"
+
+  actions:
+    # Give the charger/car a moment to settle and the car integration to report SoC
+    - delay: "00:00:30"
+    - variables:
+        now_id: "EV_NOW_{{ context.id }}"
+        opt_id: "EV_OPT_{{ context.id }}"
+        cost_now: "{{ states('sensor.ev_charge_cost_now') }}"
+        cost_opt: "{{ states('sensor.ev_charge_cost_optimal') }}"
+        saving: "{{ state_attr('sensor.ev_charge_cost_now', 'extra_cost_vs_optimal') }}"
+        energy: "{{ state_attr('sensor.ev_charge_cost_now', 'energy_kwh') }}"
+        end_now: "{{ state_attr('sensor.ev_charge_cost_now', 'charge_end') }}"
+        opt_start: "{{ states('sensor.ev_optimal_charge_start_time') }}"
+        insufficient: "{{ is_state('binary_sensor.ev_charge_time_insufficient', 'on') }}"
+        opt_start_txt: >
+          {% set s = as_datetime(opt_start) %}
+          {% if s is none %}okänd tid
+          {% else %}{% set s = s | as_local %}{{ ('imorgon ' if s.date() != now().date() else '') ~ s.strftime('%H:%M') }}{% endif %}
+        end_now_txt: >
+          {% set e = as_datetime(end_now) %}
+          {{ (e | as_local).strftime('%H:%M') if e is not none else '?' }}
+        cost_now_txt: "{{ cost_now | round(0) | int ~ ' kr' if is_number(cost_now) else 'okänt' }}"
+        cost_opt_txt: "{{ cost_opt | round(0) | int ~ ' kr' if is_number(cost_opt) else 'okänt' }}"
+
+    - action: notify.family
+      data:
+        title: "Bilen är ansluten"
+        message: >
+          Ladda nu: {{ cost_now_txt }} (klar {{ end_now_txt }})
+          Optimalt: {{ cost_opt_txt }}, start {{ opt_start_txt }}{% if is_number(saving) and saving | float > 0 %} (sparar {{ saving | round(0) | int }} kr){% endif %}
+          {% if insufficient %}⚠️ Laddningen hinner inte bli klar till {{ states('input_datetime.ev_charge_complete_time')[:5] }}.
+          {% endif %}{% if is_number(energy) %}Ca {{ energy }} kWh. {% endif %}Inget val inom 15 min → laddar nu.
+        data:
+          tag: ev_charge_choice
+          actions:
+            - action: "{{ now_id }}"
+              title: "Ladda nu"
+            - action: "{{ opt_id }}"
+              title: "Optimalt {{ opt_start_txt }}"
+
+    - wait_for_trigger:
+        - trigger: event
+          event_type: mobile_app_notification_action
+          event_data:
+            action: "{{ now_id }}"
+        - trigger: event
+          event_type: mobile_app_notification_action
+          event_data:
+            action: "{{ opt_id }}"
+        - trigger: state
+          entity_id: sensor.charger_status_connector
+          to: "Available"
+      timeout: "00:15:00"
+      continue_on_timeout: true
+
+    - action: notify.family
+      data:
+        message: clear_notification
+        data:
+          tag: ev_charge_choice
+
+    # Unplugged before a choice was made: nothing more to do
+    - condition: template
+      value_template: "{{ wait.trigger is none or wait.trigger.platform != 'state' }}"
+
+    - variables:
+        choice: >
+          {% if wait.trigger is none %}timeout
+          {% elif wait.trigger.event.data.action == opt_id %}optimal
+          {% else %}now{% endif %}
+        can_defer: >
+          {% set s = as_datetime(opt_start) %}
+          {{ s is not none and s > now() + timedelta(minutes=15) }}
+    - variables:
+        defer: "{{ choice == 'optimal' and can_defer }}"
+        confirm_title: "{{ 'Laddning schemalagd' if defer else 'Laddar nu' }}"
+        confirm_msg: >
+          {% if defer %}Startar {{ opt_start_txt }}, ca {{ cost_opt_txt }}.
+          {% else %}{% if choice == 'timeout' %}Inget val gjordes – laddar nu. {% elif choice == 'optimal' %}Optimal tid är redan nu – laddar direkt. {% endif %}Ca {{ cost_now_txt }}, klar {{ end_now_txt }}.{% endif %}
+
+    - choose:
+        - conditions: "{{ defer }}"
+          sequence:
+            - action: input_number.set_value
+              target:
+                entity_id: input_number.ev_charger_current_before_pause
+              data:
+                value: >
+                  {% set c = states('number.charger_maximum_current') %}
+                  {{ c | float if is_number(c) and c | float > 0 else state_attr('number.charger_maximum_current', 'max') | float(16) }}
+            - action: input_datetime.set_datetime
+              target:
+                entity_id: input_datetime.ev_scheduled_charge_start
+              data:
+                timestamp: "{{ as_timestamp(opt_start) }}"
+            - action: input_boolean.turn_on
+              target:
+                entity_id: input_boolean.ev_charge_paused
+            - action: number.set_value
+              target:
+                entity_id: number.charger_maximum_current
+              data:
+                value: 0
+
+    - action: notify.family
+      data:
+        title: "{{ confirm_title }}"
+        message: "{{ confirm_msg }}"
+        data:
+          tag: ev_charge_selection
+
+    - delay: "00:15:00"
+    - action: notify.family
+      data:
+        message: clear_notification
+        data:
+          tag: ev_charge_selection
+
+- alias: ev_resume_paused_charging
+  id: 9a805cd9-9d7e-4ba0-a7fb-d0adad61ec8a
+  mode: queued
+  trace:
+    stored_traces: 10
+  triggers:
+    - trigger: time
+      at: input_datetime.ev_scheduled_charge_start
+      id: scheduled
+    - trigger: homeassistant
+      event: start
+      id: ha_start
+    - trigger: state
+      entity_id: sensor.charger_status_connector
+      to: "Available"
+      id: unplugged
+
+  conditions:
+    - condition: state
+      entity_id: input_boolean.ev_charge_paused
+      state: "on"
+    # After a restart, only resume if the scheduled start was missed
+    - condition: template
+      value_template: >
+        {{ trigger.id != 'ha_start'
+           or as_timestamp(states('input_datetime.ev_scheduled_charge_start'), 0) <= as_timestamp(now()) }}
+
+  actions:
+    - action: number.set_value
+      target:
+        entity_id: number.charger_maximum_current
+      data:
+        value: >
+          {% set c = states('input_number.ev_charger_current_before_pause') | float(0) %}
+          {{ c if c > 0 else state_attr('number.charger_maximum_current', 'max') | float(16) }}
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.ev_charge_paused
+    - if: "{{ trigger.id == 'unplugged' }}"
+      then:
+        - action: notify.family
+          data:
+            message: clear_notification
+            data:
+              tag: ev_charge_selection

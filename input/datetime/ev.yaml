@@ -2,3 +2,8 @@ ev_charge_complete_time:
   name: "Tid laddningen skall vara klar"
   has_date: false
   has_time: yes
+
+ev_scheduled_charge_start:
+  name: "Schemalagd EV-laddstart"
+  has_date: true
+  has_time: true

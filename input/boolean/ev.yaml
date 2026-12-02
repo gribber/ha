@@ -1,2 +1,7 @@
 ev_charge_before_time:
   name: "Complete EV charge at specific time"
+
+
+ev_charge_paused:
+  name: "EV-laddning pausad till optimal tid"
+  icon: mdi:timer-pause
