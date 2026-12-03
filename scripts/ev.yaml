@@ -52,7 +52,7 @@ ev_charge_now:
               {{ prefix | default('') }}{{ note | default('') }}Ca {{ c | round(0) | int ~ ' kr' if is_number(c) else 'okänd kostnad' }}, klar {{ (e | as_local).strftime('%H:%M') if e is not none else '?' }}.
             data:
               tag: ev_charge_selection
-    - delay: "00:15:00"
+    - delay: "00:05:00"
     - action: notify.family
       data:
         message: clear_notification
@@ -118,7 +118,7 @@ ev_charge_optimal:
             message: "Laddboxen nekade pausen (är bilen ansluten?)."
             data:
               tag: ev_charge_selection
-    - delay: "00:15:00"
+    - delay: "00:05:00"
     - action: notify.family
       data:
         message: clear_notification
@@ -152,7 +152,7 @@ ev_charge_pause:
              else 'Laddboxen nekade pausen (är bilen ansluten?).' }}
         data:
           tag: ev_charge_selection
-    - delay: "00:15:00"
+    - delay: "00:05:00"
     - action: notify.family
       data:
         message: clear_notification

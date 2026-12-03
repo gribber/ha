@@ -5,3 +5,7 @@ ev_charge_before_time:
 ev_charge_paused:
   name: "EV-laddning pausad till optimal tid"
   icon: mdi:timer-pause
+
+ev_charge_awaiting_choice:
+  name: "EV väntar på laddval"
+  icon: mdi:help-circle

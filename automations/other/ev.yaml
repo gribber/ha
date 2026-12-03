@@ -1,6 +1,7 @@
 # Ask Linus and Bella whether to charge now or at the optimal (cheapest) time when the car is plugged in.
-# The charger starts charging on plug-in; the actual handling is in scripts/ev.yaml (also used by dashboard buttons).
-# If nobody answers within 15 min, input_select.ev_charge_default_mode decides.
+# The charger starts charging on plug-in, so charging is held (session limit 0 A) as soon as the session exists,
+# until a choice is made. The handling is in scripts/ev.yaml (also used by dashboard buttons).
+# If nobody answers within 5 min, input_select.ev_charge_default_mode decides.
 # "Bästa tiden" pauses by setting number.charger_session_current_limit (OCPP TxProfile bound to the running
 # transaction) to 0 A -> status SuspendedEVSE. ev_resume_paused_charging raises it back to max at the scheduled start.
 # The station-wide number.charger_maximum_current (ChargePointMaxProfile) is rejected by this CTEK, so it is not used.
@@ -25,8 +26,24 @@
       state: "off"
 
   actions:
-    # Short settle; the charger reports over MQTT right away
-    - delay: "00:00:05"
+    # Hold charging until a choice is made. The session limit only exists once the charger has opened a transaction.
+    - wait_template: "{{ has_value('number.charger_session_current_limit') }}"
+      timeout: "00:01:00"
+      continue_on_timeout: true
+    - action: number.set_value
+      continue_on_error: true
+      target:
+        entity_id: number.charger_session_current_limit
+      data:
+        value: 0
+    - variables:
+        held: "{{ states('number.charger_session_current_limit') | float(-1) == 0 }}"
+    - if: "{{ held }}"
+      then:
+        - action: input_boolean.turn_on
+          target:
+            entity_id: input_boolean.ev_charge_awaiting_choice
+
     - variables:
         now_id: "EV_NOW_{{ context.id }}"
         opt_id: "EV_OPT_{{ context.id }}"
@@ -52,10 +69,11 @@
       data:
         title: "Bilen är ansluten"
         message: >
-          Ladda nu: {{ cost_now_txt }} (klar {{ end_now_txt }})
+          {% if held %}Laddningen är pausad tills ni väljer.
+          {% endif %}Ladda nu: {{ cost_now_txt }} (klar {{ end_now_txt }})
           Bästa tiden: {{ cost_opt_txt }}, start {{ opt_start_txt }}{% if is_number(saving) and saving | float > 0 %} (sparar {{ saving | round(0) | int }} kr){% endif %}
           {% if insufficient %}⚠️ Laddningen hinner inte bli klar till {{ states('input_datetime.ev_charge_complete_time')[:5] }}.
-          {% endif %}{% if is_number(energy) %}Ca {{ energy }} kWh. {% endif %}Inget val inom 15 min → {{ 'bästa tiden' if default_opt else 'laddar nu' }}.
+          {% endif %}{% if is_number(energy) %}Ca {{ energy }} kWh. {% endif %}Inget val inom 5 min → {{ 'bästa tiden' if default_opt else 'laddar nu' }}.
         data:
           tag: ev_charge_choice
           actions:
@@ -79,9 +97,12 @@
         # Choice made from the dashboard (script.ev_charge_now / script.ev_charge_optimal)
         - trigger: event
           event_type: ev_charge_mode_selected
-      timeout: "00:15:00"
+      timeout: "00:05:00"
       continue_on_timeout: true
 
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.ev_charge_awaiting_choice
     - action: notify.family
       data:
         message: clear_notification
@@ -101,7 +122,7 @@
           {% else %}now{% endif %}
         prefix: "{{ 'Inget val gjordes – ' if wait.trigger is none else '' }}"
 
-    # Charger handling, confirmation and its 15 min clear live in scripts/ev.yaml
+    # Charger handling (resume or schedule), confirmation and its 5 min clear live in scripts/ev.yaml
     - action: script.turn_on
       target:
         entity_id: "script.ev_charge_{{ choice }}"
@@ -172,3 +193,36 @@
                 message: "Laddboxen nekade att återuppta laddningen. Kontrollera laddboxen."
                 data:
                   tag: ev_charge_selection
+
+# Safety net: an HA restart during the plug-in question leaves charging held at 0 A. Apply the default choice.
+- alias: ev_resume_interrupted_choice
+  id: 98fe55c6-aba6-4df7-94a3-14b1b4b3bccf
+  mode: single
+  trace:
+    stored_traces: 10
+  triggers:
+    - trigger: homeassistant
+      event: start
+  conditions:
+    - condition: state
+      entity_id: input_boolean.ev_charge_awaiting_choice
+      state: "on"
+  actions:
+    - wait_template: "{{ has_value('number.charger_session_current_limit') }}"
+      timeout: "00:10:00"
+      continue_on_timeout: true
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.ev_charge_awaiting_choice
+    - action: notify.family
+      data:
+        message: clear_notification
+        data:
+          tag: ev_charge_choice
+    - action: script.turn_on
+      target:
+        entity_id: >
+          script.ev_charge_{{ 'optimal' if is_state('input_select.ev_charge_default_mode', 'Bästa tiden') else 'now' }}
+      data:
+        variables:
+          prefix: "Inget val gjordes – "
