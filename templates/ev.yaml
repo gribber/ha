@@ -181,7 +181,7 @@
         {% elif is_state('input_boolean.ev_charge_paused', 'on') %}Väntar på bästa tiden (start {{ as_timestamp(states('input_datetime.ev_scheduled_charge_start'), 0) | timestamp_custom('%H:%M') }})
         {% elif is_state('input_boolean.ev_charge_awaiting_choice', 'on') %}Väntar på val
         {% elif is_number(lim) and lim | float == 0 %}Pausad
-        {% elif s == 'Charging' %}Laddar – {{ states('sensor.charger_power_active_import') | float(0) | round(1) }} kW
+        {% elif s == 'Charging' %}Laddar
         {% elif s == 'SuspendedEV' %}Ansluten – bilen tar inte emot (full?)
         {% elif s == 'SuspendedEVSE' %}Pausad av laddboxen
         {% elif s == 'Preparing' %}Förbereder

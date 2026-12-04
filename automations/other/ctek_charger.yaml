@@ -10,6 +10,8 @@
     to:
       - "SuspendedEV"
       - "Available"
+    # The car can drop to SuspendedEV for a few seconds mid-session; only treat it as finished if it persists
+    for: "00:02:00"
 
   conditions: []
 

@@ -226,3 +226,56 @@
       data:
         variables:
           prefix: "Inget val gjordes – "
+
+# Keep a pending "Bästa tiden" schedule in step with sensor.ev_optimal_charge_start_time, which follows the charge
+# duration, the deadline toggle/time and new prices. Only while the scheduled start is still > 2 min away: the sensor
+# jumps to a later window the moment its own window begins, and at that point ev_resume_paused_charging takes over.
+- alias: ev_reschedule_best_time
+  id: a5f897e0-df69-4f1f-8bc4-7b4bae9025c2
+  mode: restart
+  trace:
+    stored_traces: 10
+  triggers:
+    - trigger: state
+      entity_id: sensor.ev_optimal_charge_start_time
+  conditions:
+    - condition: state
+      entity_id: input_boolean.ev_charge_paused
+      state: "on"
+  actions:
+    # Debounce several settings changing together
+    - delay: "00:00:30"
+    - variables:
+        scheduled_ts: "{{ as_timestamp(states('input_datetime.ev_scheduled_charge_start'), 0) }}"
+        new_start: "{{ states('sensor.ev_optimal_charge_start_time') }}"
+        new_ts: "{{ as_timestamp(new_start, 0) }}"
+    - condition: template
+      value_template: >
+        {{ is_state('input_boolean.ev_charge_paused', 'on') and new_ts > 0
+           and scheduled_ts > as_timestamp(now()) + 120 }}
+    - choose:
+        # No future window fits any more (e.g. tighter deadline): start now
+        - conditions: "{{ new_ts <= as_timestamp(now()) + 60 }}"
+          sequence:
+            - action: script.turn_on
+              target:
+                entity_id: script.ev_charge_now
+              data:
+                variables:
+                  prefix: "Inställningarna ändrades – "
+        - conditions: "{{ new_ts | int != scheduled_ts | int }}"
+          sequence:
+            - action: input_datetime.set_datetime
+              target:
+                entity_id: input_datetime.ev_scheduled_charge_start
+              data:
+                timestamp: "{{ new_ts }}"
+            - action: notify.family
+              data:
+                title: "Laddstart flyttad"
+                message: >
+                  {% set s = as_datetime(new_start) | as_local %}
+                  {% set c = states('sensor.ev_charge_cost_optimal') %}
+                  Startar {{ ('imorgon ' if s.date() != now().date() else '') ~ s.strftime('%H:%M') }}{{ ', ca ' ~ (c | round(0) | int) ~ ' kr' if is_number(c) else '' }}.
+                data:
+                  tag: ev_charge_selection
