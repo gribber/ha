@@ -3,55 +3,46 @@ project_id: !secret ga_project_id
 service_account: !include ga_homeassistant.json
 #secure_devices_pin: !secret verisure_default_code
 report_state: true
-# expose_by_default: false
-# # exposed_domains:
-# #   - light
-# #   - lock
-# #   - vacuum
-# entity_config:
-#   # bedroom
-#   light.bedroom_left:
-#     expose: true
-#   light.bedroom_right:
-#     expose: true
-#   light.bedroom_ceiling:
-#     expose: true
-#   light.bedroom_window:
-#     expose: true
-#   sensor.bedroom_temperature:
-#     expose: true
+expose_by_default: false
 
-#   # conservatory
-#   light.conservatory_ceiling:
-#     expose: true
-#   sensor.conservatory_temperature:
-#     expose: true
+# Mirrored from the Assist expose list (Settings -> Voice assistants -> Expose).
+# This integration ignores the GUI toggles: regenerate this list when the
+# GUI selection changes, then restart Home Assistant and resync in Google Home.
+entity_config:
+  # light
+  light.bedroom_ceiling:
+    expose: true
+  light.bedroom_left:
+    expose: true
+  light.bedroom_right:
+    expose: true
+  light.bedroom_window:
+    expose: true
+  light.conservatory_ceiling:
+    expose: true
+  light.family_room_ceiling:
+    expose: true
+  light.hallen:
+    expose: true
+  light.kitchen_table:
+    expose: true
+  light.office_ceiling:
+    expose: true
+  light.vardagsrum_bakre:
+    expose: true
+  light.vardagsrum_framre:
+    expose: true
 
-#   # livingroom
-#   light.vardagsrum_framre:
-#     expose: true
-#   light.vardagsrum_bakre:
-#     expose: true
-#   sensor.livingroom_temperature:
-#     expose: true
+  # sensor
+  sensor.bedroom_temperature:
+    expose: true
+  sensor.conservatory_temperature:
+    expose: true
+  sensor.livingroom_temperature:
+    expose: true
+  sensor.office_temperature:
+    expose: true
 
-#   # office
-#   light.office_ceiling:
-#     expose: true
-#   light.office_led_strip:
-#     expose: true
-#   sensor.office_temperature:
-#     expose: true
-  
-#   # house
-#   light.dekoration_ute:
-#     expose: true
-#   light.parkering_och_uppfart:
-#     expose: true
-#   lock.front_door:
-#     expose: true
-#   vacuum.vac_it_ralph:
-#     expose: true
-#   input_boolean.house_mode_sleep:
-#     expose: true
-
+  # vacuum
+  vacuum.vac_it_ralph:
+    expose: true
