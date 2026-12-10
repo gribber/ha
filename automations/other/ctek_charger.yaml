@@ -32,6 +32,12 @@
         entity_id: input_number.ctek_last_charge_cost
       data:
         value: "{{ states('sensor.ctek_session_cost_import')|round(0, 'ceil', 0) }}"
+    # The OCPP session energy resets on plug-in (and on HA/charger reconnect), so keep the finished session's value
+    - action: input_number.set_value
+      target:
+        entity_id: input_number.ctek_last_charge_energy
+      data:
+        value: "{{ states('sensor.charger_energy_session') | float(0) | round(1) }}"
     - action: utility_meter.calibrate
       target:
         entity_id: sensor.ctek_session_cost_import
