@@ -2,26 +2,26 @@
   id: 2bafd69e-6ba4-47b6-a2cb-e11aa6585759
   mode: queued
 
-  trigger:
-    - platform: homeassistant
+  triggers:
+    - trigger: homeassistant
       event: start
 
-    - platform: event
+    - trigger: event
       event_type: automation_reloaded
 
-    - platform: numeric_state
+    - trigger: numeric_state
       id: heater
       entity_id:
         - sensor.ctc_power_immersion_heater_upper
         - sensor.ctc_power_immersion_heater_lower
       above: 0
 
-  condition: []
+  conditions: []
 
   variables:
     anchors:
       - &notif_phone_create
-        service: notify.family
+        action: notify.family
         data:
           title: "Pannrummet"
           message: "Värmepumpen går på tillsatsvärme!"
@@ -29,7 +29,7 @@
             tag: ctc
 
       - &notif_phone_resolved
-        service: notify.family
+        action: notify.family
         data:
           title: "Pannrummet"
           message: "Tack!"
@@ -38,25 +38,25 @@
             timeout: 900
 
       - &notif_phone_remove
-        service: notify.family
+        action: notify.family
         data:
           message: "clear_notification"
           data:
             tag: ctc
 
       - &notif_create
-        service: persistent_notification.create
+        action: persistent_notification.create
         data:
           title: "Pannrummet"
           message: "Värmepumpen går på tillsatsvärme!"
           notification_id: "feed_ctc"
 
       - &notif_remove
-        service: persistent_notification.dismiss
+        action: persistent_notification.dismiss
         data:
           notification_id: "feed_ctc"
 
-  action:
+  actions:
     - choose:
         - alias: "if consumption goes above 0"
           conditions:
@@ -85,19 +85,19 @@
   id: 20a9b1ed-82fb-4207-9e38-47e5483bb15a
   mode: queued
 
-  trigger:
-    - platform: homeassistant
+  triggers:
+    - trigger: homeassistant
       event: start
 
-    - platform: event
+    - trigger: event
       event_type: automation_reloaded
 
-    - platform: state
+    - trigger: state
       id: hotwater
       entity_id:
         - sensor.ctc_status
 
-  condition: []
+  conditions: []
 
   # variables:
   #   anchors:
@@ -113,8 +113,8 @@
   #       data:
   #         option: "{{ 'for_hw' if is_state('sensor.ctc_hw_heating', '1') else 'for_hs' }}"
 
-  action:
-    - service: select.select_option
+  actions:
+    - action: select.select_option
       target:
         entity_id:
           - select.heatpump_circuit_daily_energy

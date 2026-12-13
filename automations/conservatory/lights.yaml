@@ -1,24 +1,24 @@
 - alias: "Conservatory: lights"
   id: eaf0b151-07e3-4af2-9a95-e493122a915e
-  trigger:
-    - platform: homeassistant
+  triggers:
+    - trigger: homeassistant
       event: start
 
-    - platform: event
+    - trigger: event
       event_type:
         - automation_reloaded
         - scene_reloaded
 
-    - platform: state
+    - trigger: state
       entity_id:
         - input_boolean.house_mode_bright_inside
 
-    - platform: time
+    - trigger: time
       at:
         - input_datetime.time_goodmorning
         - input_datetime.time_goodnight
 
-  action:
+  actions:
     choose:
       - conditions:
           - condition: state
@@ -29,7 +29,7 @@
 
         sequence:
           - &turn_off # turn off lights
-            service: light.turn_off
+            action: light.turn_off
             target:
               entity_id:
                 - light.conservatory_ceiling
@@ -50,7 +50,7 @@
 
         sequence:
           - &scene_turn_on
-            service: light.turn_on
+            action: light.turn_on
             target:
               entity_id:
                 - light.conservatory_ceiling

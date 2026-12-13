@@ -2,18 +2,18 @@
   id: 2c24e58c-fb5f-4b5d-bcf1-6598c26125a1
   mode: queued
 
-  trigger:
-    - platform: homeassistant
+  triggers:
+    - trigger: homeassistant
       event: start
 
-    - platform: event
+    - trigger: event
       event_type: automation_reloaded
 
-    - platform: time
+    - trigger: time
       id: "time"
       at: input_datetime.house_reset_settings
     
-    - platform: state
+    - trigger: state
       id: "manual"
       entity_id:
         - input_boolean.bedroom_manual_mode
@@ -22,13 +22,13 @@
       from: "off"
       to: "on"
 
-    - platform: state
+    - trigger: state
       entity_id:
         - lock.front_door
       from: "locked"
       to: "unlocked"
       
-    - platform: state
+    - trigger: state
       id: "phone"
       entity_id:
         - sensor.kb2003_charger_type
@@ -40,15 +40,15 @@
   variables:
     anchors:
       - &turn_on
-        service: input_boolean.turn_on
+        action: input_boolean.turn_on
         target:
           entity_id: input_boolean.house_mode_sleep
       - &turn_off
-        service: input_boolean.turn_off
+        action: input_boolean.turn_off
         target:
           entity_id: input_boolean.house_mode_sleep
 
-  action:
+  actions:
     - choose:
       # reset to sleeping at night until I figure out a better way to detect it
       - conditions:

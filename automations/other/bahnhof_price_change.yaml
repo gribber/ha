@@ -14,7 +14,7 @@
       - "unavailable"
       - "null"
 
-  action:
+  actions:
     - choose:
         - conditions: >
             {% set ignore = ['unknown', 'unavailable', 'none', '', null] %}

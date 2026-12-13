@@ -4,7 +4,7 @@
   trace:
     stored_traces: 10
 
-  trigger:
+  triggers:
     # - platform: state
     #   entity_id:
     #     - sensor.ferroamp_xl28_sso_east_32_faultcode
@@ -24,7 +24,7 @@
     #     - "unavailable"
     #     - "400"
     #   # 400 = powerlimiting (if only one code reported), to exclude cloud effects and export limits
-    - platform: state
+    - trigger: state
       entity_id:
         - sensor.ferroamp_xl28_sso_21090039_fault_state # south 32
         - sensor.ferroamp_xl28_sso_21090135_fault_state # south 45
@@ -35,7 +35,7 @@
       not_to:
         - "PowerLimiting"
 
-  action:
+  actions:
     choose:
       # - conditions: "{{ trigger.to_state.state|int > 0 }}"
       #   sequence:
@@ -51,7 +51,7 @@
       #           {{trigger.to_state.name}} rapporterar felkod: {{trigger.to_state.state}} ({{f.errors|join('| ')}})
       - conditions: "{{ trigger.to_state.state != 'Ok' }}"
         sequence:
-          - service: notify.send_message
+          - action: notify.send_message
             data:
               entity_id: notify.telegram_castle_log
               title: Ferroamp SSO
@@ -59,7 +59,7 @@
                 {{ trigger.to_state.name }} rapporterar felkod: {{ trigger.to_state.state }}
 
     default:
-      - service: notify.send_message
+      - action: notify.send_message
         data:
           entity_id: notify.telegram_castle_log
           title: Ferroamp SSO

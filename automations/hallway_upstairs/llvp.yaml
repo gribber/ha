@@ -2,26 +2,26 @@
   id: eedf0e49-2b31-4702-86ec-dbd07b762b21
   mode: queued
 
-  trigger:
-    - platform: homeassistant
+  triggers:
+    - trigger: homeassistant
       event: start
 
-    - platform: event
+    - trigger: event
       event_type: automation_reloaded
 
-    - platform: state
+    - trigger: state
       id: hvac_action
       entity_id: climate.hero_ln35_hallway_upstairs
       attribute: hvac_action
 
-    - platform: state
+    - trigger: state
       id: hvac_sub_mode
       entity_id: sensor.hero_ln35_sub_mode
 
-  condition: []
+  conditions: []
 
-  action:
-    - service: select.select_option
+  actions:
+    - action: select.select_option
       target:
         entity_id:
           - select.llvp_circuit_energy

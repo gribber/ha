@@ -2,28 +2,28 @@
   id: a7711621-6c74-47f5-b04c-b6cd382f673f
   mode: queued
 
-  trigger:
-    - platform: homeassistant
+  triggers:
+    - trigger: homeassistant
       event: start
 
-    - platform: event
+    - trigger: event
       event_type: automation_reloaded
 
-    - platform: state
+    - trigger: state
       entity_id:
         - binary_sensor.garage_port_contact
       from: "on"
       to: "off"
 
-    - platform: time
+    - trigger: time
       at: &trigger_time "21:00:00"
 
-  condition: []
+  conditions: []
 
   variables:
     anchors:
       - &notif_phone_open
-        service: notify.family
+        action: notify.family
         data:
           title: "Garaget"
           message: "Garageporten är öppen!"
@@ -31,7 +31,7 @@
             tag: garage
 
       - &notif_phone_closed
-        service: notify.family
+        action: notify.family
         data:
           title: "Garaget"
           message: "Tack!"
@@ -40,25 +40,25 @@
             timeout: 900
 
       - &notif_phone_remove
-        service: notify.family
+        action: notify.family
         data:
           message: "clear_notification"
           data:
             tag: garage
 
       - &notif_create
-        service: persistent_notification.create
+        action: persistent_notification.create
         data:
           title: "Garaget"
           message: "Garageporten är öppen!"
           notification_id: "feed_garage"
 
       - &notif_remove
-        service: persistent_notification.dismiss
+        action: persistent_notification.dismiss
         data:
           notification_id: "feed_garage"
 
-  action:
+  actions:
     - choose:
         - conditions:
             - condition: state

@@ -1,20 +1,20 @@
 - alias: "toilet: lights"
   id: d4e1013c-70e8-432c-a3fc-7923bd3f0639
-  trigger:
-    - platform: homeassistant
+  triggers:
+    - trigger: homeassistant
       event: start
 
-    - platform: event
+    - trigger: event
       event_type:
         - automation_reloaded
 
-    - platform: state
+    - trigger: state
       entity_id:
         - binary_sensor.motion_toilet_occupancy
       from: "off"
       to: "on"
 
-    - platform: state
+    - trigger: state
       entity_id:
         - binary_sensor.motion_toilet_occupancy
       from: "on"
@@ -22,7 +22,7 @@
       for:
         seconds: 180
 
-  action:
+  actions:
     - choose:
         - alias: "when triggered"
           conditions:
@@ -48,7 +48,7 @@
 
                 sequence:
                 - alias: "turn on the lights at low level"
-                  service: light.turn_on
+                  action: light.turn_on
                   target:
                     entity_id: light.upper_toilet
                   data:
@@ -56,7 +56,7 @@
 
               default:
               - alias: "turn on the lights"
-                service: light.turn_on
+                action: light.turn_on
                 target:
                   entity_id: light.upper_toilet
                 data:
@@ -64,6 +64,6 @@
 
       default:
         - alias: "turn off the lights"
-          service: light.turn_off
+          action: light.turn_off
           target:
             entity_id: light.upper_toilet

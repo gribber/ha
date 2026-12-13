@@ -3,8 +3,8 @@
   trace:
     stored_traces: 20
 
-  trigger:
-    - platform: state
+  triggers:
+    - trigger: state
       id: "start"
       entity_id:
         - sensor.012050386564014027_bsh_common_status_operationstate
@@ -13,21 +13,21 @@
         - "BSH.Common.EnumType.OperationState.DelayedStart"
       to: "BSH.Common.EnumType.OperationState.Run"
 
-    - platform: state
+    - trigger: state
       id: "finished"
       entity_id:
         - sensor.012050386564014027_bsh_common_status_operationstate
       from: "BSH.Common.EnumType.OperationState.Run"
       to: "BSH.Common.EnumType.OperationState.Finished"
 
-  action:
+  actions:
     choose:
       - conditions:
           - condition: trigger
             id: "start"
 
         sequence:
-          - service: input_number.set_value
+          - action: input_number.set_value
             target:
               entity_id: input_number.dishwasher_start
             data:
@@ -48,7 +48,7 @@
           #     data:
           #       tag: dishwasher
 
-          - service: notify.send_message
+          - action: notify.send_message
             data:
               entity_id: notify.telegram_castle
               title: "Diskmaskinen"
@@ -59,19 +59,19 @@
   trace:
     stored_traces: 20
 
-  trigger:
+  triggers:
     # - platform: state
     #   id: "door_closed"
     #   entity_id: binary_sensor.012050386564014027_bsh_common_status_doorstate
     #   from: "on"
     #   to: "off"
 
-    - platform: state
+    - trigger: state
       entity_id:
         - binary_sensor.012050386564014027_bsh_common_status_remotecontrolstartallowed
       from: "off"
       to: "on"
-  action:
+  actions:
     choose:
       - conditions:
           and:
@@ -81,14 +81,14 @@
               state: "on"
 
         sequence:
-          - service: notify.send_message
+          - action: notify.send_message
             data:
               entity_id: notify.telegram_castle
               title: Diskmaskinen
               message: >
                 Kommer starta diskmaskinen {{ as_timestamp(states('sensor.el_next_cheapest_hour'))|timestamp_custom('%d/%m %H:%M') }}
 
-          - service: tts.google_translate_say
+          - action: tts.google_translate_say
             data:
               entity_id: media_player.kitchen_display
               language: sv
@@ -106,7 +106,7 @@
                 {% endif %}
                 "Kommer starta diskmaskinen klockan {{ as_datetime(states('sensor.el_next_cheapest_hour')).hour }} {{add}}"
 
-          - service: home_connect_alt.start_program
+          - action: home_connect_alt.start_program
             data:
               device_id: 7b6022c5a26eda9e5f48679e4274a490
               program_key: Dishcare.Dishwasher.Program.Kurz60

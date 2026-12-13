@@ -2,14 +2,14 @@
   id: 7edf8e18-0ec4-44cb-9d03-dc49c0fd7a0c
   mode: queued
 
-  trigger:
-    - platform: homeassistant
+  triggers:
+    - trigger: homeassistant
       event: start
 
-    - platform: event
+    - trigger: event
       event_type: automation_reloaded
 
-    - platform: state
+    - trigger: state
       entity_id:
         - binary_sensor.garage_port_contact
       from:
@@ -19,7 +19,7 @@
         - "on"
         - "off"
 
-    - platform: state
+    - trigger: state
       id: no_motion
       entity_id: binary_sensor.motion_garage_occupancy
       from: "on"
@@ -27,9 +27,9 @@
       for:
         minutes: &nomotion 15
 
-  condition: []
+  conditions: []
 
-  action:
+  actions:
     - choose:
         - alias: "turn on the stereo"
           conditions:
@@ -41,7 +41,7 @@
 
           sequence:
             - alias: "turn on the stereo"
-              service: switch.turn_on
+              action: switch.turn_on
               target:
                 entity_id: switch.garage_plug
 
@@ -68,7 +68,7 @@
 
           sequence:
             - alias: "turn off the stereo"
-              service: switch.turn_off
+              action: switch.turn_off
               target:
                 entity_id: switch.garage_plug
 

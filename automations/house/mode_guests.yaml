@@ -2,19 +2,19 @@
   id: b480b798-c2f5-4ec9-ab4e-da96fe5590f9
   mode: queued
 
-  trigger:
-    - platform: homeassistant
+  triggers:
+    - trigger: homeassistant
       event: start
 
-    - platform: event
+    - trigger: event
       event_type: automation_reloaded
     
-    - platform: state
+    - trigger: state
       id: "tracker"
       entity_id:
         - group.guests
       
-  action:
+  actions:
     - choose:
       - conditions:
           condition: state
@@ -24,11 +24,11 @@
         
         sequence:
           - &turn_on
-            service: input_boolean.turn_on
+            action: input_boolean.turn_on
             target:
               entity_id: input_boolean.house_mode_guests
           
       default:
-        - service: input_boolean.turn_off
+        - action: input_boolean.turn_off
           target:
             entity_id: input_boolean.house_mode_guests

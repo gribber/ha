@@ -4,8 +4,8 @@
   trace:
     stored_traces: 10
 
-  trigger:
-    - platform: state
+  triggers:
+    - trigger: state
       entity_id:
         - sensor.am430x_status_id
       to:
@@ -15,7 +15,7 @@
         - "unavailable"
         - "0" # 0 = please wait
 
-  action:
+  actions:
     - delay:
         seconds: 1
 
@@ -36,12 +36,12 @@
   trace:
     stored_traces: 10
 
-  trigger:
-    - platform: state
+  triggers:
+    - trigger: state
       entity_id:
         - sensor.am430x_substatus
-  action:
-    service: input_text.set_value
+  actions:
+    action: input_text.set_value
     target:
       entity_id: input_text.annie_last_substatus
     data:

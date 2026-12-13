@@ -18,7 +18,7 @@
       for:
         hours: 2
 
-  action:
+  actions:
     - variables:
         msg: >
           {% if trigger.id == 'water' %}
@@ -26,7 +26,7 @@
           {% else %}
             Dags att ge näring till persiljan
           {% endif %}
-    - service: notify.family
+    - action: notify.family
       data:
         title: "Persiljan"
         message: "{{ msg }}"

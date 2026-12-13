@@ -25,7 +25,7 @@
               id: low_voltage
           sequence:
             - action: notify.family
-              data_template:
+              data:
                 title: "Nätanslutning!"
                 message: "Spänningen på {{ trigger.entity_id }} är {{ trigger.to_state.state }}V"
                 data: *notify_data

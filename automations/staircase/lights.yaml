@@ -20,7 +20,7 @@
       for:
         seconds: 180
 
-  action:
+  actions:
     - choose:
         - conditions:
             - condition: state

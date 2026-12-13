@@ -31,10 +31,10 @@
 
 - alias: "AutoBackup: Daily Backup"
   id: 96256f87-9a45-4f2c-bb83-23b983a93afc
-  trigger:
-    platform: time
+  triggers:
+    trigger: time
     at: "02:30:00"
-  condition:
+  conditions:
     condition: time
     weekday:
       - tue
@@ -43,8 +43,8 @@
       - fri
       - sat
       - sun
-  action:
-    service: auto_backup.backup_full
+  actions:
+    action: auto_backup.backup_full
     data:
       name: "DailyBackup: {{ now().strftime('%a, %Y-%m-%d') }}"
       keep_days: 7
@@ -52,15 +52,15 @@
 
 - alias: "AutoBackup: Weekly Backup"
   id: a3f0c772-b3c1-4a71-a7ca-0e246c1b5df7
-  trigger:
-    platform: time
+  triggers:
+    trigger: time
     at: "02:30:00"
-  condition:
+  conditions:
     condition: time
     weekday:
       - mon
-  action:
-    service: auto_backup.backup_full
+  actions:
+    action: auto_backup.backup_full
     data:
       name: "WeeklyBackup: {{ now().strftime('%a, %Y-%m-%d') }}"
       # store backup for a month

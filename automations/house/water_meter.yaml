@@ -25,7 +25,7 @@
               id: flow_15
           sequence:
             - action: notify.family
-              data_template:
+              data:
                 title: "Vattenflöde!"
                 message: "Vatten har runnit i över 15min (flöde {{states('sensor.watermeter_water_usage_current')|round(2)}}L/min)"
                 data: *notify_data

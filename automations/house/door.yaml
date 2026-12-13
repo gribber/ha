@@ -1,24 +1,24 @@
 - alias: "House: door update trigger"
   id: 3daa6225-7b3d-4c85-9353-5cf4a482e9f7
-  trigger:
-    - platform: state
+  triggers:
+    - trigger: state
       id: away
       entity_id:
         - input_boolean.house_mode_away
       from: "off"
       to: "on"
 
-    - platform: time_pattern
+    - trigger: time_pattern
       id: schedule
       minutes: "1"
 
-  action:
+  actions:
     - choose:
         - conditions:
             - condition: trigger
               id: away
           sequence:
-            - service: button.press
+            - action: button.press
               target:
                 entity_id: button.front_door_wake
 
@@ -30,7 +30,7 @@
                 - input_boolean.house_mode_away
               state: "off"
           sequence:
-            - service: button.press
+            - action: button.press
               target:
                 entity_id: button.front_door_wake
 
@@ -40,8 +40,8 @@
     stored_traces: 25
   mode: restart
 
-  trigger:
-    - platform: state
+  triggers:
+    - trigger: state
       entity_id:
         - input_boolean.house_mode_away
       from: "off"
@@ -52,7 +52,7 @@
   variables:
     action_lock: "{{ 'LOCK_' ~ trigger.context_id }}"
 
-  action:
+  actions:
     - choose:
         conditions:
           - condition: state
@@ -62,7 +62,7 @@
 
         sequence:
           - alias: "notify everyone"
-            service: notify.family
+            action: notify.family
             data:
               title: "Ytterdörren"
               message: "Dörren är olåst!"
@@ -74,7 +74,7 @@
 
           - alias: "wait for respons"
             wait_for_trigger:
-              - platform: event
+              - trigger: event
                 event_type: mobile_app_notification_action
                 event_data:
                   action: "{{ action_lock }}"
@@ -83,6 +83,6 @@
             choose:
               - conditions: "{{ wait.trigger.event.data.action == action_lock }}"
                 sequence:
-                  - service: lock.lock
+                  - action: lock.lock
                     target:
                       entity_id: lock.front_door

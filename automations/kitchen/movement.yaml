@@ -28,9 +28,9 @@
       for:
         minutes: 1
 
-  condition: []
+  conditions: []
 
-  action:
+  actions:
     choose:
       - alias: "activate movement mode"
         conditions:

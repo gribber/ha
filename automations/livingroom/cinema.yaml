@@ -1,13 +1,13 @@
 - alias: "livingroom: turn off cinema if we leave the house"
   id: 9dd4d185-e6d1-4cb7-80ba-bb32fc3968ca
   mode: queued
-  trigger:
-    - platform: state
+  triggers:
+    - trigger: state
       entity_id:
         - input_boolean.house_mode_away
       to: "on"
 
-  action:
+  actions:
     choose:
       - conditions:
           - condition: state
@@ -17,10 +17,10 @@
               - "on"
               - "playing"
         sequence:
-          - service: homeassistant.turn_off
+          - action: homeassistant.turn_off
             target:
               entity_id: media_player.home_theater
-          - service: notify.send_message
+          - action: notify.send_message
             data:
               entity_id: notify.telegram_castle_log
               title: Hemmabion

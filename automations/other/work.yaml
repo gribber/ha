@@ -3,21 +3,21 @@
   trace:
     stored_traces: 10
 
-  trigger:
-    - platform: homeassistant
+  triggers:
+    - trigger: homeassistant
       event: start
 
-    - platform: event
+    - trigger: event
       event_type:
         - automation_reloaded
 
-    - platform: state
+    - trigger: state
       entity_id:
         - binary_sensor.workday_today
         - binary_sensor.vacation_linus
 
-  condition: []
-  action:
+  conditions: []
+  actions:
     - choose:
         - conditions:
             - condition: or
@@ -29,11 +29,11 @@
                   entity_id: binary_sensor.workday_today
                   state: "off"
           sequence:
-            - service: input_boolean.turn_off
+            - action: input_boolean.turn_off
               target:
                 entity_id: input_boolean.workday_linus
 
       default:
-        - service: input_boolean.turn_on
+        - action: input_boolean.turn_on
           target:
             entity_id: input_boolean.workday_linus

@@ -3,18 +3,18 @@
   trace:
     stored_traces: 10
 
-  trigger:
-    - platform: homeassistant
+  triggers:
+    - trigger: homeassistant
       event: start
 
-    - platform: event
+    - trigger: event
       event_type:
         - automation_reloaded
 
-    - platform: state
+    - trigger: state
       entity_id: input_boolean.house_mode_daylight
 
-  action:
+  actions:
     choose:
       conditions:
         condition: state
@@ -30,7 +30,7 @@
             - "parking_barn"
             - "parking_house"
           sequence:
-            - service: mqtt.publish
+            - action: mqtt.publish
               data:
                 qos: 0
                 topic: "frigate/{{repeat.item}}/improve_contrast/set"
@@ -40,7 +40,7 @@
       repeat:
         for_each: *cams
         sequence:
-          - service: mqtt.publish
+          - action: mqtt.publish
             data:
               qos: 0
               topic: "frigate/{{repeat.item}}/improve_contrast/set"

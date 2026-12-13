@@ -31,7 +31,7 @@
         - &dinner_start "16:00:00"
         - &dinner_end "18:00:00"
 
-  condition: []
+  conditions: []
 
   actions:
     choose:

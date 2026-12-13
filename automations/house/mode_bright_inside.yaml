@@ -36,9 +36,9 @@
       for:
         minutes: 5
 
-  condition: []
+  conditions: []
 
-  action:
+  actions:
     choose:
       - conditions:
           - condition: numeric_state

@@ -1,12 +1,12 @@
 - alias: "Flash some lights on driveway motion"
   id: 63fe107f-06f0-44ad-b430-e2ff493272f7
-  trigger:
-    - platform: state
+  triggers:
+    - trigger: state
       entity_id: binary_sensor.motion_driveway_occupancy
       from: "off"
       to: "on"
 
-  action:
+  actions:
     - alias: "when motion detected"
       choose:
         - conditions:
@@ -15,12 +15,12 @@
               - input_boolean.house_mode_daylight
             state: "on"
           sequence:
-            - service: light.turn_on
+            - action: light.turn_on
               target:
                 entity_id: light.floor_lamp
             - delay:
                 seconds: 2
-            - service: light.turn_off
+            - action: light.turn_off
               target:
                 entity_id: light.floor_lamp
 
@@ -30,12 +30,12 @@
               - input_boolean.house_mode_daylight
             state: "off"
           sequence:
-            - service: light.turn_off
+            - action: light.turn_off
               target:
                 entity_id: light.floor_lamp
             - delay:
                 seconds: 2
-            - service: scene.turn_on
+            - action: scene.turn_on
               target:
                 entity_id: scene.livingroom_ambience_lights_cozy
               data:

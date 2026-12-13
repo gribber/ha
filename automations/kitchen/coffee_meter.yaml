@@ -11,9 +11,9 @@
     - trigger: state
       entity_id: sensor.coffee_maker_state
 
-  condition: []
+  conditions: []
 
-  action:
+  actions:
     - choose:
         conditions:
           - condition: state

@@ -1,24 +1,24 @@
 - alias: "Hallway upstairs: terrace door"
   id: 69068a0a-fdf1-4601-b8a8-cd9e8deec8f6
-  trigger:
-    - platform: homeassistant
+  triggers:
+    - trigger: homeassistant
       event: start
 
-    - platform: event
+    - trigger: event
       event_type:
         - automation_reloaded
 
-    - platform: state
+    - trigger: state
       entity_id:
         - binary_sensor.terrace_door_contact
       for: &limit "00:05:00"
 
-    - platform: state
+    - trigger: state
       entity_id:
         - sensor.terrace_temperature
         - sensor.bedroom_temperature
 
-  action:
+  actions:
     choose:
       - alias: "when triggered"
         conditions:
@@ -42,7 +42,7 @@
 
         sequence:
           - alias: "send a notification"
-            service: notify.family
+            action: notify.family
             data:
               title: "Uterummet uppe"
               message: 'Dags att stänga dörren (inne: {{ states("sensor.bedroom_temperature")|float(0) }}C ute: {{ states("sensor.terrace_temperature")|float(0) }}C)'

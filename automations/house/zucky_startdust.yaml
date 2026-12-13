@@ -4,22 +4,22 @@
   trace:
     stored_traces: 10
 
-  trigger:
-    - platform: time
+  triggers:
+    - trigger: time
       id: start_downstairs
       at: input_datetime.time_vacuum_downstairs
 
-    - platform: template
+    - trigger: template
       id: start_downstairs_notif
       value_template: "{{ now().strftime('%H:%M:%S') == (state_attr('input_datetime.time_vacuum_downstairs', 'timestamp')|as_datetime - timedelta(minutes=15)).strftime('%H:%M:%S') }}"
       # until offset for time trigger is supported: https://github.com/home-assistant/core/pull/56838
 
-  condition: []
+  conditions: []
 
   variables:
     anchors:
       - &notif_phone
-        service: notify.family
+        action: notify.family
         data:
           title: "Zucky Stardust"
           message: "Dags för städning om 15min!"
@@ -27,7 +27,7 @@
             tag: vacuum_zucky
             timeout: 900
 
-  action:
+  actions:
     choose:
       - alias: "if we got guests at home"
         conditions:
@@ -68,7 +68,7 @@
                 conditions: "{{ trigger == 'start_downstairs' }}"
                 sequence:
                   alias: "start to clean"
-                  service: vacuum.start
+                  action: vacuum.start
                   target:
                     entity_id:
                       - vacuum.zucky_stardust

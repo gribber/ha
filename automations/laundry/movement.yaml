@@ -3,22 +3,22 @@
   trace:
     stored_traces: 10
 
-  trigger:
-    - platform: homeassistant
+  triggers:
+    - trigger: homeassistant
       event: start
 
-    - platform: event
+    - trigger: event
       event_type:
         - automation_reloaded
 
-    - platform: state
+    - trigger: state
       id: movement
       entity_id:
         - binary_sensor.motion_laundry_room_occupancy
       from: "off"
       to: "on"
 
-    - platform: state
+    - trigger: state
       entity_id:
         - binary_sensor.motion_laundry_room_occupancy
       from: "on"
@@ -26,9 +26,9 @@
       for:
         minutes: 3
 
-  condition: []
+  conditions: []
 
-  action:
+  actions:
     choose:
       - alias: "activate movement mode"
         conditions:
@@ -38,12 +38,12 @@
 
         sequence:
           - alias: "turn on helper"
-            service: input_boolean.turn_on
+            action: input_boolean.turn_on
             target:
               entity_id: input_boolean.laundryroom_movement
 
     default:
       - alias: "turn off helper"
-        service: input_boolean.turn_off
+        action: input_boolean.turn_off
         target:
           entity_id: input_boolean.laundryroom_movement

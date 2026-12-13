@@ -1,33 +1,33 @@
 - alias: "Laundry room: window lights"
   id: 3b83edcb-50e2-4af8-8808-5190199d98da
-  trigger:
-    - platform: homeassistant
+  triggers:
+    - trigger: homeassistant
       event: start
 
-    - platform: event
+    - trigger: event
       event_type:
         - automation_reloaded
         - scene_reloaded
 
-    - platform: state
+    - trigger: state
       entity_id:
         - input_boolean.house_mode_bright_inside
 
-    - platform: time
+    - trigger: time
       at:
         - input_datetime.time_goodmorning
         - input_datetime.time_goodnight
 
-    - platform: state
+    - trigger: state
       id: night
       entity_id:
         - input_boolean.house_mode_sleep
       from: "off"
       to: "on"
 
-  condition: []
+  conditions: []
 
-  action:
+  actions:
     choose:
 
       - conditions:
@@ -39,7 +39,7 @@
 
         sequence:
           - &turn_off # turn off lights
-            service: light.turn_off
+            action: light.turn_off
             target:
               entity_id:
                 - light.laundry_room_window
@@ -61,7 +61,7 @@
 
         sequence:
           - &scene_turn_on
-            service: scene.turn_on
+            action: scene.turn_on
             target:
               entity_id:
                 - scene.laundry_room_window_lights_cozy

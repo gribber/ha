@@ -12,8 +12,8 @@
       from: "off"
       to: "on"
 
-  action:
-    - service: camera.snapshot
+  actions:
+    - action: camera.snapshot
       data:
         filename: /config/www/images/doorbell_last_image.jpg
       target:

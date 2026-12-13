@@ -4,8 +4,8 @@
   trace:
     stored_traces: 10
 
-  trigger:
-    - platform: state
+  triggers:
+    - trigger: state
       entity_id:
         - sensor.ferroamp_xl28_system_state
       not_from:
@@ -17,11 +17,11 @@
         - "unknown"
         - "unavailable"
 
-  action:
+  actions:
     choose:
       - conditions: "{{ trigger.to_state.state|int > 0 }}"
         sequence:
-          - service: notify.send_message
+          - action: notify.send_message
             data:
               entity_id: notify.telegram_castle_log
               title: Ferroamp ehub
@@ -39,7 +39,7 @@
                 {{trigger.to_state.name}}: {{trigger.to_state.state}} (codes: {{f.ecodes}})
 
     default:
-      - service: notify.send_message
+      - action: notify.send_message
         data:
           entity_id: notify.telegram_castle_log
           title: Ferroamp ehub

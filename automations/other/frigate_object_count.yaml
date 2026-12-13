@@ -3,8 +3,8 @@
   trace:
     stored_traces: 10
 
-  trigger:
-    - platform: state
+  triggers:
+    - trigger: state
       entity_id:
         - sensor.driveway_bus_count
         - sensor.driveway_car_count
@@ -17,7 +17,7 @@
         - "unavailable"
         - "none"
 
-  action:
+  actions:
     - choose:
         - conditions: "{{ trigger.to_state.state > trigger.from_state.state }}"
 
@@ -25,6 +25,6 @@
             - variables:
                 object: "{{ trigger.entity_id.split('_')[1] }}"
                 #inc: "{{ trigger.to_state.state - trigger.from_state.state }}"
-            - service: counter.increment
+            - action: counter.increment
               target:
                 entity_id: counter.driveway_{{object}}

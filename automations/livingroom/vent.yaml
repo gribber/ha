@@ -1,20 +1,20 @@
 - alias: "livingroom: air cleaner"
   id: 61dc9746-9143-4d5e-8bc5-d282cad4391b
   mode: queued
-  trigger:
-    - platform: homeassistant
+  triggers:
+    - trigger: homeassistant
       event: start
 
-    - platform: event
+    - trigger: event
       event_type:
         - automation_reloaded
 
-    - platform: state
+    - trigger: state
       entity_id:
         - input_boolean.house_mode_away
         - input_boolean.house_mode_sleep
 
-  action:
+  actions:
     choose:
       - conditions:
           - condition: state
@@ -27,7 +27,7 @@
             state: "on"
 
         sequence:
-          - service: fan.set_percentage
+          - action: fan.set_percentage
             target:
               entity_id: fan.livingroom_starkvind
             data:
@@ -40,14 +40,14 @@
             state: "on"
 
         sequence:
-          - service: fan.set_percentage
+          - action: fan.set_percentage
             target:
               entity_id: fan.livingroom_starkvind
             data:
               percentage: 55
 
     default:
-      - service: fan.set_percentage
+      - action: fan.set_percentage
         target:
           entity_id: fan.livingroom_starkvind
         data:

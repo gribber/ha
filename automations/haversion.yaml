@@ -1,7 +1,7 @@
 - alias: Notify on new HA version
   id: f98ff89c-0513-4993-a404-8e72f01da65a
-  trigger:
-    platform: state
+  triggers:
+    trigger: state
     id: version
     entity_id: sensor.latest_ha_version
     not_from:
@@ -15,13 +15,13 @@
       - "unavailable"
       - "null"
 
-  action:
+  actions:
     - choose:
         - conditions: >
             {% set ignore = ['unknown', 'unavailable', 'none', '', null] %}
             {{ trigger.from_state.state not in ignore and trigger.to_state.state not in ignore and trigger.to_state.state != trigger.from_state.state }}
           sequence:
-            - service: notify.mobile_app_kb2003
+            - action: notify.mobile_app_kb2003
               data:
                 title: "New HA release"
                 message: "version: {{ states('sensor.latest_ha_version') }}"

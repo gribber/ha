@@ -5,17 +5,17 @@
   trace:
     stored_traces: 10
 
-  trigger:
-    - platform: mqtt
+  triggers:
+    - trigger: mqtt
       topic: zigbee2mqtt/bridge/event
       payload: device_leave
       value_template: "{{ value_json.type}}"
 
-  condition: []
+  conditions: []
 
-  action:
+  actions:
     - wait_for_trigger:
-        - platform: mqtt
+        - trigger: mqtt
           topic: zigbee2mqtt/bridge/event
           payload: device_joined
           value_template: "{{ value_json.type}}"
@@ -28,7 +28,7 @@
         - condition: template
           value_template: "{{ wait.trigger is none }}"
       then:
-        - service: notify.send_message
+        - action: notify.send_message
           data:
             entity_id: notify.telegram_castle
             title: Zigbee2MQTT

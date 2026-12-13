@@ -2,14 +2,14 @@
   id: c17f73fe-8285-494b-b502-e7d42c39c832
   mode: queued
 
-  trigger:
-    - platform: homeassistant
+  triggers:
+    - trigger: homeassistant
       event: start
 
-    - platform: event
+    - trigger: event
       event_type: automation_reloaded
 
-    - platform: state
+    - trigger: state
       entity_id:
         - binary_sensor.boiler_room_door_contact
       from: "off"
@@ -17,21 +17,21 @@
       for:
         minutes: 10
 
-    - platform: state
+    - trigger: state
       entity_id:
         - binary_sensor.boiler_room_door_contact
       from: "on"
       to: "off"
 
-    - platform: time
+    - trigger: time
       at: "21:00:00"
 
-  condition: []
+  conditions: []
 
   variables:
     anchors:
       - &notif_phone_open
-        service: notify.family
+        action: notify.family
         data:
           title: "Pannrumet"
           message: "Dörren är öppen!"
@@ -39,7 +39,7 @@
             tag: boilerroom
 
       - &notif_phone_closed
-        service: notify.family
+        action: notify.family
         data:
           title: "Pannrummet"
           message: "Tack!"
@@ -48,25 +48,25 @@
             timeout: 900
 
       - &notif_phone_remove
-        service: notify.family
+        action: notify.family
         data:
           message: "clear_notification"
           data:
             tag: boilerroom
 
       - &notif_create
-        service: persistent_notification.create
+        action: persistent_notification.create
         data:
           title: "Pannrummet"
           message: "Pannrumsdörren är öppen!"
           notification_id: "feed_boilerroom"
 
       - &notif_remove
-        service: persistent_notification.dismiss
+        action: persistent_notification.dismiss
         data:
           notification_id: "feed_boilerroom"
 
-  action:
+  actions:
     - choose:
         - conditions:
             condition: state
