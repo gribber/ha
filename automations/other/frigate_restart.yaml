@@ -1,4 +1,4 @@
-- alias: "frigate: improve contrast"
+- alias: "frigate: nightly restart"
   id: 01e2891c-1639-4188-9b6e-6f85a5fe3ef8
   trace:
     stored_traces: 10

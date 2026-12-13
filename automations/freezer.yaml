@@ -9,13 +9,13 @@
         minutes: 1
   actions:
     - action: notify.family
-      data_template:
+      data:
         title: "Frysen"
         message: >
           {% set mapper =  {
             'sensor.laundry_freezer_temperature' : 'frysen i tvättstugan'
           } %}
-          "För hög temperatur i {{ mapper[trigger.entity_id] }}! ({{ trigger.to_state.state }}C)"
+          För hög temperatur i {{ mapper[trigger.entity_id] }}! ({{ trigger.to_state.state }}C)
         data:
           tag: freezer
           sticky: true
@@ -33,16 +33,16 @@
     - repeat:
         while:
           - condition: template
-            value_template: "{{ trigger.to_state.state > -10 }}"
+            value_template: "{{ states('sensor.laundry_freezer_temperature') | float(-99) > -10 }}"
         sequence:
           - action: notify.family
-            data_template:
+            data:
               title: "Frysen kritisk!"
               message: >
                 {% set mapper =  {
                   'sensor.laundry_freezer_temperature' : 'frysen i tvättstugan'
                 } %}
-                "Kritisk temperatur i {{ mapper[trigger.entity_id] }}! ({{ trigger.to_state.state }}C)"
+                Kritisk temperatur i {{ mapper[trigger.entity_id] }}! ({{ trigger.to_state.state }}C)
               data:
                 tag: freezer
                 sticky: true

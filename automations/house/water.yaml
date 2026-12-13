@@ -1,21 +1,31 @@
 - alias: "House: water leak"
   id: 995c171e-c998-42b6-9599-d5395bcca1d8
-  trigger:
-    - platform: homeassistant
+  mode: queued
+  triggers:
+    - trigger: homeassistant
       event: start
 
-    - platform: event
+    - trigger: event
       event_type:
         - automation_reloaded
 
-    - platform: state
+    # no from: so a sensor rejoining while already wet (unavailable -> on) also alerts
+    - trigger: state
       id: "sensor"
-      entity_id:
+      entity_id: &leak_sensors
         - binary_sensor.water_sink_water_leak
         - binary_sensor.water_wardrobe_water_leak
         - binary_sensor.water_bedroom_ac_water_leak
-      from: "off"
       to: "on"
+
+    - trigger: state
+      id: "offline"
+      entity_id: *leak_sensors
+      to:
+        - unavailable
+        - unknown
+      for:
+        hours: 1
 
   variables:
     data: &notify_data
@@ -26,51 +36,56 @@
       sticky: true
       visibility: public
 
+    mapper:
+      binary_sensor.water_sink_water_leak: " under diskbänken"
+      binary_sensor.water_wardrobe_water_leak: " i garderoben nere"
+      binary_sensor.water_bedroom_ac_water_leak: ", tanken till AC i sovrummet är full"
+
     msg: >
-      {% if trigger is defined and has_value('trigger.entity_id') %}
-        {% set e = trigger.entity_id %}
+      {% if trigger.id == 'sensor' %}
+        {% set e = [trigger.entity_id] %}
       {% else %}
-        {% set e = (
-          [
-            'binary_sensor.water_sink_water_leak', 
-            'binary_sensor.water_wardrobe_water_leak', 
-            'binary_sensor.water_bedroom_ac_water_leak'
-          ]
-          | select('is_state', 'on')
-          | list)
-        %}
+        {% set e = expand(['binary_sensor.water_sink_water_leak',
+                           'binary_sensor.water_wardrobe_water_leak',
+                           'binary_sensor.water_bedroom_ac_water_leak'])
+                   | selectattr('state', 'eq', 'on')
+                   | map(attribute='entity_id') | list %}
       {% endif %}
-      {% set mapper =  {
-        'binary_sensor.water_sink_water_leak' : ' under diskbänken',
-        'binary_sensor.water_wardrobe_water_leak' : ' i garderoben nere',
-        'binary_sensor.water_bedroom_ac_water_leak': ', tanken till AC i sovrummet är full'
-      } %}
-      Vatten upptäckt{{mapper[e[0]] if e else ' någonstans'}}!
+      Vatten upptäckt{{ mapper[e[0]] if e else ' någonstans' }}!
 
-  action:
+  actions:
     choose:
-      conditions:
-        condition: or
-        conditions:
+      - conditions:
           - condition: trigger
-            id: "sensor"
+            id: "offline"
+        sequence:
+          - action: notify.send_message
+            data:
+              entity_id: notify.telegram_castle_log
+              title: "Läckagesensor offline"
+              message: >
+                {{ state_attr(trigger.entity_id, 'friendly_name') or trigger.entity_id }}
+                har varit {{ trigger.to_state.state }} i över en timme.
 
-          - condition: state
-            entity_id:
-              - binary_sensor.water_sink_water_leak
-              - binary_sensor.water_wardrobe_water_leak
-              - binary_sensor.water_bedroom_ac_water_leak
-            state: "on"
-            match: any
+      - conditions:
+          - condition: or
+            conditions:
+              - condition: trigger
+                id: "sensor"
 
-      sequence:
-        - service: notify.family
-          data_template:
-            title: "Vattenläcka!"
-            message: "{{msg}}"
-            data: *notify_data
-        - service: notify.send_message
-          data:
-            entity_id: notify.telegram_castle
-            title: "Vattenläcka!"
-            message: "{{msg}}"
+              - condition: state
+                entity_id: *leak_sensors
+                state: "on"
+                match: any
+
+        sequence:
+          - action: notify.family
+            data:
+              title: "Vattenläcka!"
+              message: "{{ msg }}"
+              data: *notify_data
+          - action: notify.send_message
+            data:
+              entity_id: notify.telegram_castle
+              title: "Vattenläcka!"
+              message: "{{ msg }}"

@@ -1,4 +1,5 @@
 - alias: "System: Dynamic Add-on Crash Monitor"
+  id: b4efb753-5bbe-48f1-9dc2-fe59cbc8f687
   trace:
     stored_traces: 10
 
@@ -9,7 +10,7 @@
       event_type: supervisor_event
       event_data:
         action: health
-  conditions:
+  conditions: []
     # Filter only for unhealthy/failed events, ignoring clean manual stops
     # - condition: template
     #   value_template: "{{ trigger.event.data.data.status == 'unhealthy' or trigger.event.data.data.state == 'failed' }}"
