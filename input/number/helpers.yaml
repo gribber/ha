@@ -125,3 +125,22 @@ ctek_last_charge_energy:
   max: 100
   step: 0.1
   mode: box
+
+# kWh from the grid (charger meter) to charge when input_boolean.ev_charge_energy_limit is on
+ev_charge_energy_target:
+  name: "Laddmängd"
+  unit_of_measurement: "kWh"
+  icon: mdi:battery-charging-medium
+  min: 1
+  max: 80
+  step: 1
+
+# sensor.ctek_energy when the car was plugged in; delivered this session = ctek_energy - this
+ev_session_start_energy:
+  name: "EV mätarställning vid anslutning"
+  unit_of_measurement: "kWh"
+  icon: mdi:counter
+  min: 0
+  max: 1000000
+  step: 0.1
+  mode: box

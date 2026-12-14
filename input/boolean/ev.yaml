@@ -9,3 +9,8 @@ ev_charge_paused:
 ev_charge_awaiting_choice:
   name: "EV väntar på laddval"
   icon: mdi:help-circle
+
+# One session only: turned off when the target is reached or the car is unplugged (automations/other/ev.yaml)
+ev_charge_energy_limit:
+  name: "Ladda bestämd mängd"
+  icon: mdi:battery-charging-medium

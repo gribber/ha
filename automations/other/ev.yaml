@@ -26,6 +26,13 @@
       state: "off"
 
   actions:
+    # Meter reading at plug-in: the kWh limit counts from here (sensor.ev_charge_energy_needed)
+    - action: input_number.set_value
+      continue_on_error: true
+      target:
+        entity_id: input_number.ev_session_start_energy
+      data:
+        value: "{{ states('sensor.ctek_energy') | float(0) }}"
     # Hold charging until a choice is made. The session limit only exists once the charger has opened a transaction.
     - wait_template: "{{ has_value('number.charger_session_current_limit') }}"
       timeout: "00:01:00"
@@ -73,7 +80,7 @@
           {% endif %}Ladda nu: {{ cost_now_txt }} (klar {{ end_now_txt }})
           Bästa tiden: {{ cost_opt_txt }}, start {{ opt_start_txt }}{% if is_number(saving) and saving | float > 0 %} (sparar {{ saving | round(0) | int }} kr){% endif %}
           {% if insufficient %}⚠️ Laddningen hinner inte bli klar till {{ states('input_datetime.ev_charge_complete_time')[:5] }}.
-          {% endif %}{% if is_number(energy) %}Ca {{ energy }} kWh. {% endif %}Inget val inom 5 min → {{ 'bästa tiden' if default_opt else 'laddar nu' }}.
+          {% endif %}{% if is_number(energy) %}Ca {{ energy }} kWh{{ ' (begränsat till ' ~ states('input_number.ev_charge_energy_target') | float(0) | round(0) | int ~ ' kWh)' if is_state('input_boolean.ev_charge_energy_limit', 'on') else '' }}. {% endif %}Inget val inom 5 min → {{ 'bästa tiden' if default_opt else 'laddar nu' }}.
         data:
           tag: ev_charge_choice
           actions:
@@ -279,3 +286,75 @@
                   Startar {{ ('imorgon ' if s.date() != now().date() else '') ~ s.strftime('%H:%M') }}{{ ', ca ' ~ (c | round(0) | int) ~ ' kr' if is_number(c) else '' }}.
                 data:
                   tag: ev_charge_selection
+
+# kWh limit (input_boolean.ev_charge_energy_limit): hold the session at 0 A once the target is delivered, the same
+# way as Pausa, and turn the limit off so the next session is a full charge. "Ladda nu" resumes to the AC limit.
+# The event makes "Notify when charging session ends" (ctek_charger.yaml) record and report the session,
+# since its Charging -> SuspendedEV/Available triggers don't see the hold (SuspendedEVSE).
+- alias: ev_charge_energy_target_reached
+  id: 6422713b-f74e-4b22-b6fc-91573f30b117
+  mode: single
+  trace:
+    stored_traces: 10
+  triggers:
+    - trigger: state
+      entity_id: sensor.ctek_energy
+    - trigger: state
+      entity_id: input_number.ev_charge_energy_target
+  conditions:
+    - condition: state
+      entity_id: input_boolean.ev_charge_energy_limit
+      state: "on"
+    - condition: state
+      entity_id: sensor.charger_status_connector
+      state: "Charging"
+    - condition: template
+      value_template: >
+        {{ state_attr('sensor.ev_charge_energy_needed', 'delivered_kwh') | float(0)
+           >= states('input_number.ev_charge_energy_target') | float(999) }}
+  actions:
+    - variables:
+        delivered: "{{ state_attr('sensor.ev_charge_energy_needed', 'delivered_kwh') | float(0) | round(1) }}"
+    - action: number.set_value
+      continue_on_error: true
+      target:
+        entity_id: number.charger_session_current_limit
+      data:
+        value: 0
+    - action: input_boolean.turn_off
+      target:
+        entity_id:
+          - input_boolean.ev_charge_paused
+          - input_boolean.ev_charge_energy_limit
+    - if: "{{ states('number.charger_session_current_limit') | float(-1) == 0 }}"
+      then:
+        - event: ev_charge_energy_target_reached
+          event_data:
+            delivered_kwh: "{{ delivered }}"
+      else:
+        - action: notify.family
+          data:
+            title: "Kunde inte stoppa laddningen"
+            message: "{{ delivered }} kWh är laddat men laddboxen nekade pausen. Laddar vidare till fullt."
+            data:
+              tag: ev_charge_selection
+
+# The kWh limit is for one session: unplugging ends it even if the target wasn't reached
+- alias: ev_charge_energy_limit_reset_on_unplug
+  id: 29f57c17-f708-44cb-9209-975f7a66e62a
+  mode: single
+  triggers:
+    - trigger: state
+      entity_id: sensor.charger_status_connector
+      to: "Available"
+      not_from:
+        - unavailable
+        - unknown
+  conditions:
+    - condition: state
+      entity_id: input_boolean.ev_charge_energy_limit
+      state: "on"
+  actions:
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.ev_charge_energy_limit

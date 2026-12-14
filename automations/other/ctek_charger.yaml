@@ -3,15 +3,18 @@
   trace:
     stored_traces: 10
   triggers:
-    trigger: state
-    entity_id: sensor.charger_status_connector
-    from:
-      - "Charging"
-    to:
-      - "SuspendedEV"
-      - "Available"
-    # The car can drop to SuspendedEV for a few seconds mid-session; only treat it as finished if it persists
-    for: "00:02:00"
+    - trigger: state
+      entity_id: sensor.charger_status_connector
+      from:
+        - "Charging"
+      to:
+        - "SuspendedEV"
+        - "Available"
+      # The car can drop to SuspendedEV for a few seconds mid-session; only treat it as finished if it persists
+      for: "00:02:00"
+    # kWh limit reached: held at 0 A (SuspendedEVSE), see ev_charge_energy_target_reached in ev.yaml
+    - trigger: event
+      event_type: ev_charge_energy_target_reached
 
   conditions: []
 
