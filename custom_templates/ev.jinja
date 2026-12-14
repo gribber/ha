@@ -1,0 +1,12 @@
+{# Charge start label for the dashboard and notifications: "23:15", "inatt 02:00", "imorgon 14:00", "16/12 14:00".
+   Accepts an ISO timestamp (sensor.ev_optimal_charge_start_time) or a local input_datetime state. #}
+{% macro ev_start_txt(t) -%}
+{%- set ts = as_timestamp(t, none) -%}
+{%- if ts is none -%}okänd tid
+{%- else -%}{%- set s = ts | as_datetime | as_local -%}{%- set days = (s.date() - now().date()).days -%}
+{%- if days <= 0 -%}{{ s.strftime('%H:%M') }}
+{%- elif days == 1 and s.hour < 6 -%}inatt {{ s.strftime('%H:%M') }}
+{%- elif days == 1 -%}imorgon {{ s.strftime('%H:%M') }}
+{%- else -%}{{ s.strftime('%-d/%-m %H:%M') }}{%- endif -%}
+{%- endif -%}
+{%- endmacro %}

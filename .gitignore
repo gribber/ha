@@ -6,6 +6,7 @@
 !/automations/*/
 !/binary_sensors/
 !/cameras/
+!/custom_templates/
 !/command_line/
 !/esphome/
 !/esphome/*/
@@ -32,6 +33,7 @@
 !*.disabled
 !.gitignore
 !*.j2
+!*.jinja
 !README.md
 
 # ignore folders
