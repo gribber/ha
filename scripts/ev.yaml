@@ -77,9 +77,7 @@ ev_charge_optimal:
           {% set s = as_datetime(opt_start) %}
           {{ s is not none and s > now() + timedelta(minutes=15) }}
         opt_start_txt: >
-          {% set s = as_datetime(opt_start) %}
-          {% if s is none %}okänd tid
-          {% else %}{% set s = s | as_local %}{{ ('imorgon ' if s.date() != now().date() else '') ~ s.strftime('%H:%M') }}{% endif %}
+          {% from 'ev.jinja' import ev_start_txt %}{{ ev_start_txt(opt_start) }}
         cost_opt: "{{ states('sensor.ev_charge_cost_optimal') }}"
     - if: "{{ not can_defer }}"
       then:

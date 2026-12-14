@@ -63,9 +63,7 @@
         opt_start: "{{ states('sensor.ev_optimal_charge_start_time') }}"
         insufficient: "{{ is_state('binary_sensor.ev_charge_time_insufficient', 'on') }}"
         opt_start_txt: >
-          {% set s = as_datetime(opt_start) %}
-          {% if s is none %}okänd tid
-          {% else %}{% set s = s | as_local %}{{ ('imorgon ' if s.date() != now().date() else '') ~ s.strftime('%H:%M') }}{% endif %}
+          {% from 'ev.jinja' import ev_start_txt %}{{ ev_start_txt(opt_start) }}
         end_now_txt: >
           {% set e = as_datetime(end_now) %}
           {{ (e | as_local).strftime('%H:%M') if e is not none else '?' }}
@@ -281,9 +279,9 @@
               data:
                 title: "Laddstart flyttad"
                 message: >
-                  {% set s = as_datetime(new_start) | as_local %}
+                  {% from 'ev.jinja' import ev_start_txt %}
                   {% set c = states('sensor.ev_charge_cost_optimal') %}
-                  Startar {{ ('imorgon ' if s.date() != now().date() else '') ~ s.strftime('%H:%M') }}{{ ', ca ' ~ (c | round(0) | int) ~ ' kr' if is_number(c) else '' }}.
+                  Startar {{ ev_start_txt(new_start) }}{{ ', ca ' ~ (c | round(0) | int) ~ ' kr' if is_number(c) else '' }}.
                 data:
                   tag: ev_charge_selection
 

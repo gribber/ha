@@ -206,10 +206,11 @@
     - name: "EV Charge Status"
       unique_id: 00204064-a993-47f7-9a47-93f0286f507a
       state: >
+        {% from 'ev.jinja' import ev_start_txt %}
         {% set s = states('sensor.charger_status_connector') %}
         {% set lim = states('number.charger_session_current_limit') %}
         {% if s in ['Available', 'unavailable', 'unknown'] %}Ej ansluten
-        {% elif is_state('input_boolean.ev_charge_paused', 'on') %}Väntar på bästa tiden (start {{ as_timestamp(states('input_datetime.ev_scheduled_charge_start'), 0) | timestamp_custom('%H:%M') }})
+        {% elif is_state('input_boolean.ev_charge_paused', 'on') %}Väntar på bästa tiden (start {{ ev_start_txt(states('input_datetime.ev_scheduled_charge_start')) }})
         {% elif is_state('input_boolean.ev_charge_awaiting_choice', 'on') %}Väntar på val
         {% elif is_number(lim) and lim | float == 0 %}Pausad
         {% elif s == 'Charging' and is_state('input_boolean.ev_charge_energy_limit', 'on') %}Laddar ({{ state_attr('sensor.ev_charge_energy_needed', 'delivered_kwh') | float(0) | round(1) }}/{{ states('input_number.ev_charge_energy_target') | float(0) | round(0) | int }} kWh)
