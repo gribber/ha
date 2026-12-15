@@ -72,45 +72,42 @@
       from: "off"
       to: "on"
   actions:
-    choose:
-      - conditions:
-          and:
-            - condition: state
-              entity_id:
-                - binary_sensor.012050386564014027_bsh_common_status_remotecontrolstartallowed
-              state: "on"
+    - variables:
+        start: "{{ states('sensor.el_next_cheapest_hour') }}"
+        price: "{{ state_attr('sensor.el_next_cheapest_hour', 'price') }}"
+        # Total seconds until start, whole minutes, never negative. 0 = start now
+        # (also used when no price data / no window was found).
+        delay: >
+          {% if as_datetime(start) is not none %}
+            {{ (([0, (as_datetime(start) - now()).total_seconds()] | max) // 60 * 60) | int }}
+          {% else %}
+            0
+          {% endif %}
+        message: >
+          {% from 'ev.jinja' import ev_start_txt %}
+          {% if delay | int > 0 %}
+            Kommer starta diskmaskinen {{ ev_start_txt(start) }}
+          {% else %}
+            Inget billigare elpris hittades, startar diskmaskinen nu
+          {% endif %}
 
-        sequence:
-          - action: notify.send_message
-            data:
-              entity_id: notify.telegram_castle
-              title: Diskmaskinen
-              message: >
-                Kommer starta diskmaskinen {{ as_timestamp(states('sensor.el_next_cheapest_hour'))|timestamp_custom('%d/%m %H:%M') }}
+    - action: notify.send_message
+      data:
+        entity_id: notify.telegram_castle
+        title: Diskmaskinen
+        message: >
+          {{ message }}{{ ' (snitt ' ~ price ~ ' kr/kWh)' if delay | int > 0 and price | is_number else '' }}
 
-          - action: tts.google_translate_say
-            data:
-              entity_id: media_player.kitchen_display
-              language: sv
-              message: >
-                {% set add = '' %}
-                {% if (as_datetime(states('sensor.el_next_cheapest_hour')).day == now().day) %}
-                  {% if (as_datetime(states('sensor.el_next_cheapest_hour')).hour > 18) %}
-                    {% set add = 'ikväll' %}
-                  {% endif %}
-                {% else %}
-                  {% set add = 'i morgon' %}
-                  {% if (as_datetime(states('sensor.el_next_cheapest_hour')).hour < 6) %}
-                    {% set add = 'inatt' %}
-                  {% endif %}
-                {% endif %}
-                "Kommer starta diskmaskinen klockan {{ as_datetime(states('sensor.el_next_cheapest_hour')).hour }} {{add}}"
+    - action: tts.google_translate_say
+      data:
+        entity_id: media_player.kitchen_display
+        language: sv
+        message: "{{ message }}"
 
-          - action: home_connect_alt.start_program
-            data:
-              device_id: 7b6022c5a26eda9e5f48679e4274a490
-              program_key: Dishcare.Dishwasher.Program.Kurz60
-              options:
-                - key: BSH.Common.Option.StartInRelative
-                  value: "{{ (as_datetime(states('sensor.el_next_cheapest_hour'))-now()).seconds }}"
-                  #unit: seconds
+    - action: home_connect_alt.start_program
+      data:
+        device_id: 7b6022c5a26eda9e5f48679e4274a490
+        program_key: Dishcare.Dishwasher.Program.Kurz60
+        options:
+          - key: BSH.Common.Option.StartInRelative
+            value: "{{ delay }}"

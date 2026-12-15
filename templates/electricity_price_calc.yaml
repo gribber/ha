@@ -1,41 +1,17 @@
 - sensor:
     - name: "el_next_cheapest_hour"
       unique_id: 6cfc8418-c663-40a8-8d54-09827e3730bd
+      device_class: timestamp
+      # Cheapest 60 min window starting after now and ending before the deadline
+      # (06:00 today if before 06, else 13:00 tomorrow), capped at now + 24 h
+      # (max delay of the dishwasher). Logic in custom_templates/electricity.jinja.
       state: >
-        {# Cheapest continuous window of window_minutes that starts after now
-           and ends before the deadline (06:00 today if before 06, else 13:00 tomorrow).
-           Works for any slot length (15 min or 60 min). #}
-        {% set window_minutes = 60 %}
-        {% set nordpool_entity = 'sensor.nordpool_se2' %}
+        {% from 'electricity.jinja' import cheapest_window %}
         {% set deadline = today_at('06:00') if now().hour < 6 else today_at('13:00') + timedelta(days=1) %}
-
-        {% set prices = state_attr(nordpool_entity, 'raw_today') or [] %}
-        {% if is_state_attr(nordpool_entity, 'tomorrow_valid', True) %}
-          {% set prices = prices + (state_attr(nordpool_entity, 'raw_tomorrow') or []) %}
-        {% endif %}
-
-        {% set ns = namespace(best_start=none, best_sum=none) %}
-        {% if prices | count > 0 %}
-          {% set slot_minutes = ((as_datetime(prices[0].end) - as_datetime(prices[0].start)).total_seconds() / 60) | int %}
-          {% set n = [1, (window_minutes / slot_minutes) | round(0, 'ceil') | int] | max %}
-          {% for i in range(0, prices | count - n + 1) %}
-            {% set start = as_datetime(prices[i].start) | as_local %}
-            {% set end = as_datetime(prices[i + n - 1].end) | as_local %}
-            {% if start > now() and end <= deadline %}
-              {% set s = prices[i:i + n] | map(attribute='value') | map('float', 0) | sum %}
-              {% if ns.best_sum is none or s < ns.best_sum %}
-                {% set ns.best_sum = s %}
-                {% set ns.best_start = start %}
-              {% endif %}
-            {% endif %}
-          {% endfor %}
-        {% endif %}
-        {{ ns.best_start.isoformat() if ns.best_start is not none else none }}
-      # attributes:
-      #   price: "i need variable support for templates! {{ some_var.price }}"
-      #unit_of_measurement: "SEK/kWh"
-      availability: >
-        {{ not (
-          [ states('sensor.nordpool_se2') ] 
-          | select('in', ['unknown', 'unavailable', 'none']) 
-          | list) }}
+        {{ (cheapest_window('sensor.nordpool_se2', 60, deadline) | from_json).start }}
+      attributes:
+        price: >
+          {% from 'electricity.jinja' import cheapest_window %}
+          {% set deadline = today_at('06:00') if now().hour < 6 else today_at('13:00') + timedelta(days=1) %}
+          {{ (cheapest_window('sensor.nordpool_se2', 60, deadline) | from_json).price }}
+      availability: "{{ has_value('sensor.nordpool_se2') }}"

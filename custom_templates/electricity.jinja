@@ -1,0 +1,32 @@
+{# Cheapest continuous window of window_minutes in a Nordpool sensor's raw_today/raw_tomorrow.
+   The window must start after now and end before min(deadline, now + 24 h).
+   Works for any slot length (15 or 60 min). Windows with missing prices are skipped.
+   Returns JSON: {"start": ISO timestamp or null, "price": average price over the window or null} #}
+{% macro cheapest_window(entity, window_minutes, deadline) -%}
+{%- set limit = [deadline, now() + timedelta(hours=24)] | min -%}
+{%- set prices = state_attr(entity, 'raw_today') or [] -%}
+{%- if is_state_attr(entity, 'tomorrow_valid', True) -%}
+  {%- set prices = prices + (state_attr(entity, 'raw_tomorrow') or []) -%}
+{%- endif -%}
+{%- set ns = namespace(start=none, sum=none, n=1) -%}
+{%- if prices | count > 0 -%}
+  {%- set slot_minutes = ((as_datetime(prices[0].end) - as_datetime(prices[0].start)).total_seconds() / 60) | int -%}
+  {%- set ns.n = [1, (window_minutes / slot_minutes) | round(0, 'ceil') | int] | max -%}
+  {%- for i in range(0, prices | count - ns.n + 1) -%}
+    {%- set start = as_datetime(prices[i].start) | as_local -%}
+    {%- set end = as_datetime(prices[i + ns.n - 1].end) | as_local -%}
+    {%- if start > now() and end <= limit -%}
+      {%- set values = prices[i:i + ns.n] | map(attribute='value') | select('is_number') | map('float') | list -%}
+      {%- if values | count == ns.n -%}
+        {%- set s = values | sum -%}
+        {%- if ns.sum is none or s < ns.sum -%}
+          {%- set ns.sum = s -%}
+          {%- set ns.start = start -%}
+        {%- endif -%}
+      {%- endif -%}
+    {%- endif -%}
+  {%- endfor -%}
+{%- endif -%}
+{{ {'start': ns.start.isoformat() if ns.start is not none else none,
+    'price': (ns.sum / ns.n) | round(3) if ns.sum is not none else none} | to_json }}
+{%- endmacro %}
