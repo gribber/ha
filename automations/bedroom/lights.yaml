@@ -59,6 +59,10 @@
                       entity_id:
                         - light.bedroom_ceiling
                       state: "on"
+                    - alias: "not during wake-up fade (presence sensor misses sleepers)"
+                      condition: state
+                      entity_id: script.bedroom_sunlight
+                      state: "off"
                   sequence:
                     - action: light.turn_off
                       target:
@@ -97,6 +101,10 @@
                                 brightness: 255
 
                       default:
+                        - alias: "stop wake-up fade if running"
+                          action: script.turn_off
+                          target:
+                            entity_id: script.bedroom_sunlight
                         - alias: "turn off ceiling light"
                           action: light.turn_off
                           target:
@@ -184,18 +192,10 @@
                   entity_id: input_boolean.wakeup_offwork
                   state: "on"
           sequence:
-            - alias: "start at minimum brightness"
-              action: light.turn_on
+            - alias: "start fade (runs in background)"
+              action: script.turn_on
               target:
-                entity_id: light.bedroom_ceiling
+                entity_id: script.bedroom_sunlight
               data:
-                brightness: 1
-            - delay:
-                seconds: 2
-            - alias: "fade to full over 30 min"
-              action: light.turn_on
-              target:
-                entity_id: light.bedroom_ceiling
-              data:
-                brightness: 255
-                transition: 1800
+                variables:
+                  duration: 30
