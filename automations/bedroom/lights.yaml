@@ -163,3 +163,39 @@
                       label_id: ambience
                     data:
                       transition: 5
+
+        - alias: "Sun light"
+          conditions:
+            # wake-up fade at input_datetime.wakeup_time
+            - condition: trigger
+              id: wakeup
+            - condition: state
+              entity_id: input_boolean.wakeup_enabled
+              state: "on"
+            - condition: state
+              entity_id: light.bedroom_ceiling
+              state: "off"
+            - condition: or
+              conditions:
+                - condition: state
+                  entity_id: input_boolean.house_mode_workday
+                  state: "on"
+                - condition: state
+                  entity_id: input_boolean.wakeup_offwork
+                  state: "on"
+          sequence:
+            - alias: "start at minimum brightness"
+              action: light.turn_on
+              target:
+                entity_id: light.bedroom_ceiling
+              data:
+                brightness: 1
+            - delay:
+                seconds: 2
+            - alias: "fade to full over 30 min"
+              action: light.turn_on
+              target:
+                entity_id: light.bedroom_ceiling
+              data:
+                brightness: 255
+                transition: 1800
