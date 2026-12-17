@@ -5,6 +5,7 @@
 # "Bästa tiden" pauses by setting number.charger_session_current_limit (OCPP TxProfile bound to the running
 # transaction) to 0 A -> status SuspendedEVSE. ev_resume_paused_charging raises it back to max at the scheduled start.
 # The station-wide number.charger_maximum_current (ChargePointMaxProfile) is rejected by this CTEK, so it is not used.
+# Unplugging (or HA starting with the cable out) clears all pause/hold state: ev_reset_on_unplug.
 - alias: ev_charger_connected_choose_charge_mode
   id: c26cb734-17d7-45df-8fad-e611d6eee931
   mode: restart
@@ -147,10 +148,6 @@
     - trigger: homeassistant
       event: start
       id: ha_start
-    - trigger: state
-      entity_id: sensor.charger_status_connector
-      to: "Available"
-      id: unplugged
 
   conditions:
     - condition: state
@@ -163,41 +160,33 @@
            or as_timestamp(states('input_datetime.ev_scheduled_charge_start'), 0) <= as_timestamp(now()) }}
 
   actions:
-    - if: "{{ trigger.id == 'unplugged' }}"
+    # After a restart the OCPP entity needs the charger to reconnect first
+    - wait_template: "{{ has_value('number.charger_session_current_limit') }}"
+      timeout: "00:10:00"
+      continue_on_timeout: true
+    # Unplugged meanwhile: ev_reset_on_unplug has cleared the pause, nothing to resume
+    - condition: state
+      entity_id: input_boolean.ev_charge_paused
+      state: "on"
+    - variables:
+        target_amps: "{{ state_attr('number.charger_session_current_limit', 'max') | float(16) }}"
+    - action: number.set_value
+      continue_on_error: true
+      target:
+        entity_id: number.charger_session_current_limit
+      data:
+        value: "{{ target_amps }}"
+    - action: input_boolean.turn_off
+      target:
+        entity_id: input_boolean.ev_charge_paused
+    - if: "{{ states('number.charger_session_current_limit') | float(-1) != target_amps }}"
       then:
-        # The TxProfile ended with the transaction; nothing to restore on the charger
-        - action: input_boolean.turn_off
-          target:
-            entity_id: input_boolean.ev_charge_paused
         - action: notify.family
           data:
-            message: clear_notification
+            title: "Kunde inte starta laddningen"
+            message: "Laddboxen nekade att återuppta laddningen. Kontrollera laddboxen."
             data:
               tag: ev_charge_selection
-      else:
-        # After a restart the OCPP entity needs the charger to reconnect first
-        - wait_template: "{{ has_value('number.charger_session_current_limit') }}"
-          timeout: "00:10:00"
-          continue_on_timeout: true
-        - variables:
-            target_amps: "{{ state_attr('number.charger_session_current_limit', 'max') | float(16) }}"
-        - action: number.set_value
-          continue_on_error: true
-          target:
-            entity_id: number.charger_session_current_limit
-          data:
-            value: "{{ target_amps }}"
-        - action: input_boolean.turn_off
-          target:
-            entity_id: input_boolean.ev_charge_paused
-        - if: "{{ states('number.charger_session_current_limit') | float(-1) != target_amps }}"
-          then:
-            - action: notify.family
-              data:
-                title: "Kunde inte starta laddningen"
-                message: "Laddboxen nekade att återuppta laddningen. Kontrollera laddboxen."
-                data:
-                  tag: ev_charge_selection
 
 # Safety net: an HA restart during the plug-in question leaves charging held at 0 A. Apply the default choice.
 - alias: ev_resume_interrupted_choice
@@ -337,22 +326,42 @@
             data:
               tag: ev_charge_selection
 
-# The kWh limit is for one session: unplugging ends it even if the target wasn't reached
-- alias: ev_charge_energy_limit_reset_on_unplug
-  id: 29f57c17-f708-44cb-9209-975f7a66e62a
-  mode: single
+# Unplugged: clear every pause/hold flag so the next plug-in asks again and falls back to the default choice.
+# Covers Pausa, Bästa tiden, the kWh limit and an unanswered question. Also runs at HA start, in case the cable
+# came out while HA was down (a stale ev_charge_paused would otherwise block the plug-in automation).
+# Nothing to undo on the charger: the session current limit (TxProfile) ends with the transaction.
+- alias: ev_reset_on_unplug
+  id: 1b35f07b-3f09-4342-976a-b44b780f61ef
+  mode: restart
+  trace:
+    stored_traces: 10
   triggers:
     - trigger: state
       entity_id: sensor.charger_status_connector
       to: "Available"
-      not_from:
-        - unavailable
-        - unknown
-  conditions:
-    - condition: state
-      entity_id: input_boolean.ev_charge_energy_limit
-      state: "on"
+      for: "00:00:30"
+    - trigger: homeassistant
+      event: start
   actions:
+    - wait_template: "{{ has_value('sensor.charger_status_connector') }}"
+      timeout: "00:02:00"
+      continue_on_timeout: true
+    - condition: state
+      entity_id: sensor.charger_status_connector
+      state: "Available"
     - action: input_boolean.turn_off
       target:
-        entity_id: input_boolean.ev_charge_energy_limit
+        entity_id:
+          - input_boolean.ev_charge_paused
+          - input_boolean.ev_charge_awaiting_choice
+          - input_boolean.ev_charge_energy_limit
+    - action: notify.family
+      data:
+        message: clear_notification
+        data:
+          tag: ev_charge_choice
+    - action: notify.family
+      data:
+        message: clear_notification
+        data:
+          tag: ev_charge_selection
