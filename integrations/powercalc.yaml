@@ -62,6 +62,10 @@ sensors:
             standby_power: 2.13
             fixed:
               power: 26
+          - entity_id: light.pyssel_led_strip
+            standby_power: 0.1
+            fixed:
+              power: 18.4
       - create_group: "bathroom"
         unique_id: 8555a54f-b7e2-47b0-b85d-d89ce3d8287f
         include:
@@ -81,8 +85,8 @@ sensors:
             domain: light
         entities:
           - entity_id: light.upper_toilet
-            fixed:
-              power: "{{ states('sensor.upper_toilet_power') }}"
+            power_sensor_id: sensor.upper_toilet_power
+            energy_sensor_id: sensor.upper_toilet_energy
       - create_group: "hallway downstairs"
         unique_id: 12012df5-0c82-44c0-9b7b-3b7a4047f315
         include:
@@ -107,11 +111,6 @@ sensors:
           area: hobbyrummet
           filter:
             domain: light
-        entities:
-          - entity_id: light.office_led_strip
-            standby_power: 0.1
-            fixed:
-              power: 18.4
       - create_group: "bedroom"
         unique_id: 88566455-3dcf-4aa3-968c-e9545e92b64e
         include:
@@ -126,8 +125,8 @@ sensors:
             domain: light
         entities:
           - entity_id: switch.laundry_room_channel_1
-            fixed:
-              power: "{{ states('sensor.laundry_room_channel_1_power') }}"
+            power_sensor_id: sensor.laundry_room_channel_1_power
+            energy_sensor_id: sensor.laundry_room_channel_1_energy
       - create_group: "guest room"
         unique_id: ea2b447c-7db5-40a7-83da-fee01c43d9e6
         include:
@@ -150,11 +149,11 @@ sensors:
             domain: light
         entities:
           - entity_id: switch.garage_garage_bench
-            fixed:
-              power: "{{ states('sensor.garage_garage_bench_power') }}"
+            power_sensor_id: sensor.garage_garage_bench_power
+            energy_sensor_id: sensor.garage_garage_bench_energy
           - entity_id: switch.garage_garage_ceiling
-            fixed:
-              power: "{{ states('sensor.garage_garage_ceiling_power') }}"
+            power_sensor_id: sensor.garage_garage_ceiling_power
+            energy_sensor_id: sensor.garage_garage_ceiling_energy
 
       - create_group: "techroom"
         unique_id: e226b01a-fd61-4828-bea8-f9a4cb1da3d7
@@ -228,11 +227,11 @@ sensors:
         entities:
           - entity_id: vacuum.vac_it_ralph
             power_sensor_id: sensor.vacuum_upstairs_plug_power
-            force_energy_sensor_creation: true
+            energy_sensor_id: sensor.vacuum_upstairs_plug_energy
             #power: "{{ states('sensor.vacuum_upstairs_plug_power')|int(0)+0.39 }}"
           - entity_id: vacuum.zucky_stardust
             power_sensor_id: sensor.vacuum_downstairs_plug_power
-            force_energy_sensor_creation: true
+            energy_sensor_id: sensor.vacuum_downstairs_plug_energy
             #  power: "{{ states('sensor.vacuum_downstairs_plug_power')|int(0)+0.86 }}"
 
   - create_group: "smart speakers"
@@ -287,14 +286,11 @@ sensors:
             } %}
             {{ map[states('sensor.bedroom_starkvind_fan_speed')] if is_number(states('sensor.bedroom_starkvind_fan_speed')) else 0 }}
 
-  - create_group: "christmas_lights"
-    unique_id: 6bcd8ca2-f910-4f42-8dc9-6e551dce5017
-    entities:
-      - entity_id: input_boolean.christmas_lights
-        fixed:
-          power: >
-            {{ states.input_number
-            | selectattr('entity_id', 'search', 'christmas_light_')
-            | map(attribute='state')
-            | map('float', 0)
-            | sum if states('input_boolean.christmas_lights') == "on" else 0 }}
+  - entity_id: input_boolean.christmas_lights
+    fixed:
+      power: >
+        {{ states.input_number
+        | selectattr('entity_id', 'search', 'christmas_light_')
+        | map(attribute='state')
+        | map('float', 0)
+        | sum if states('input_boolean.christmas_lights') == "on" else 0 }}
