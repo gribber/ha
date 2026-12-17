@@ -13,6 +13,9 @@
         - input_datetime.eh_departure_time
         - input_number.eh_max_runtime
         - input_number.eh_delay
+        - input_number.eh_preschool_drive
+        - input_boolean.eh_preschool_mode
+        - sensor.infomentor_nordin_granskog_lo_schedule
 
   action:
     - action: weather.get_forecasts
@@ -58,6 +61,28 @@
         hours_used: "{{ window_temps | count }}"
 
 - sensor:
+    # Next departure: manual time, or from Lo's preschool schedule when preschool mode is on.
+    - name: eh_departure
+      unique_id: 6a2acd15-353a-40a9-a6f3-9ca2fade591f
+      device_class: timestamp
+      icon: mdi:car-arrow-right
+      state: >-
+        {% from 'engineheater.jinja' import eh_next_trip %}
+        {{ eh_next_trip().split('|')[0] }}
+      availability: >-
+        {% from 'engineheater.jinja' import eh_next_trip %}
+        {{ eh_next_trip() != '' }}
+      attributes:
+        trip: >-
+          {% from 'engineheater.jinja' import eh_next_trip %}
+          {{ eh_next_trip().split('|')[1] }}
+        preschool_start: >-
+          {% from 'engineheater.jinja' import eh_next_trip %}
+          {{ eh_next_trip().split('|')[2] or none }}
+        preschool_end: >-
+          {% from 'engineheater.jinja' import eh_next_trip %}
+          {{ eh_next_trip().split('|')[3] or none }}
+
     # Coldest of forecast and measured; falls back to whichever is available.
     - name: eh_effective_temperature
       unique_id: e13a9759-ceeb-41e8-84d2-74a74b76232a

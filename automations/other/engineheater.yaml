@@ -21,7 +21,7 @@
   conditions:
     - condition: time
       after: sensor.eh_start_time
-      before: input_datetime.eh_departure_time
+      before: sensor.eh_departure
     - condition: state
       entity_id: switch.ctek_outlet
       state: "off"
@@ -31,8 +31,15 @@
     - condition: state
       entity_id: input_boolean.eh_skip_next
       state: "off"
+    # Preschool trips always count; otherwise workday rules apply
     - condition: or
       conditions:
+        - condition: state
+          entity_id: sensor.eh_departure
+          attribute: trip
+          state:
+            - preschool_morning
+            - preschool_afternoon
         - condition: state
           entity_id: input_boolean.eh_worksdays_only
           state: "off"
@@ -57,7 +64,8 @@
           På – {{ states('sensor.eh_effective_temperature') }} °C
           ({{ 'prognos' if state_attr('sensor.eh_effective_temperature', 'source') == 'forecast' else 'uppmätt' }}),
           {{ states('sensor.eh_temp_adjusted_time') }} min,
-          avfärd {{ states('input_datetime.eh_departure_time')[:5] }}
+          avfärd {{ as_timestamp(states('sensor.eh_departure')) | timestamp_custom('%H:%M') }}
+          {{- ' (förskola)' if state_attr('sensor.eh_departure', 'trip') != 'manual' else '' }}
 
 
 - alias: "Engine heater: deactivate"
@@ -80,3 +88,162 @@
         - action: switch.turn_off
           target:
             entity_id: switch.ctek_outlet
+
+
+- alias: "Engine heater: cable precheck"
+  id: a712d21e-6968-44c6-a193-d1635475c43b
+  mode: single
+  trace:
+    stored_traces: 10
+  triggers:
+    - trigger: time
+      at: input_datetime.eh_precheck_evening
+      id: evening
+    - trigger: time
+      at: input_datetime.eh_precheck_lunch
+      id: lunch
+
+  conditions:
+    - condition: state
+      entity_id: input_boolean.eh_enabled
+      state: "on"
+    - condition: state
+      entity_id: input_boolean.eh_skip_next
+      state: "off"
+    - condition: numeric_state
+      entity_id: sensor.eh_temp_adjusted_time
+      above: 0
+    # Evening: departure tomorrow morning. Lunch: departure later today in the afternoon.
+    - condition: template
+      value_template: >-
+        {% set dep = as_datetime(states('sensor.eh_departure'), none) %}
+        {% if dep is none %}false
+        {% else %}
+          {% set dep = as_local(dep) %}
+          {% if trigger.id == 'evening' %}
+            {{ dep.date() == now().date() + timedelta(days=1) and dep.hour < 12 }}
+          {% else %}
+            {{ dep.date() == now().date() and dep.hour >= 12 and dep > now() }}
+          {% endif %}
+        {% endif %}
+    - condition: or
+      conditions:
+        - condition: state
+          entity_id: sensor.eh_departure
+          attribute: trip
+          state:
+            - preschool_morning
+            - preschool_afternoon
+        - condition: state
+          entity_id: input_boolean.eh_worksdays_only
+          state: "off"
+        - condition: and
+          conditions:
+            - condition: trigger
+              id: lunch
+            - condition: state
+              entity_id: input_boolean.workday_linus
+              state: "on"
+        - condition: and
+          conditions:
+            - condition: trigger
+              id: evening
+            - condition: state
+              entity_id: binary_sensor.workday_tomorrow
+              state: "on"
+
+  actions:
+    # Manual trip tomorrow on workdays only: skip if tomorrow is vacation
+    - if:
+        - condition: trigger
+          id: evening
+        - condition: state
+          entity_id: input_boolean.eh_worksdays_only
+          state: "on"
+        - condition: state
+          entity_id: sensor.eh_departure
+          attribute: trip
+          state: manual
+      then:
+        - action: calendar.get_events
+          target:
+            entity_id: calendar.linus
+          data:
+            start_date_time: "{{ today_at() + timedelta(days=1) }}"
+            end_date_time: "{{ today_at() + timedelta(days=2) }}"
+          response_variable: agenda
+        - if:
+            - condition: template
+              value_template: >-
+                {{ agenda['calendar.linus'].events
+                   | selectattr('summary', 'in', ['semester', 'Semester']) | list | count > 0 }}
+          then:
+            - stop: "Semester i morgon"
+
+    # Not home: wait until home, at most until the heater would start
+    - if:
+        - condition: not
+          conditions:
+            - condition: state
+              entity_id: person.linus
+              state: home
+      then:
+        - wait_template: "{{ is_state('person.linus', 'home') }}"
+          timeout: >-
+            {{ [(as_datetime(states('sensor.eh_start_time')) - now()).total_seconds() | int(0), 0] | max }}
+          continue_on_timeout: false
+
+    # Pulse the outlet (unless already on) and look for a real load
+    - variables:
+        was_on: "{{ is_state('switch.ctek_outlet', 'on') }}"
+    - if: "{{ not was_on }}"
+      then:
+        - action: switch.turn_on
+          target:
+            entity_id: switch.ctek_outlet
+    - wait_template: >-
+        {{ states('sensor.ctek_outlet_power') | float(0) > states('input_number.eh_connected_power') | float(100) }}
+      timeout: "00:01:30"
+      continue_on_timeout: true
+    - variables:
+        connected: "{{ wait.completed }}"
+    - if: "{{ not was_on }}"
+      then:
+        - action: switch.turn_off
+          target:
+            entity_id: switch.ctek_outlet
+    - if: "{{ not connected }}"
+      then:
+        - action: notify.mobile_app_kb2003
+          data:
+            title: "Motorvärmare"
+            message: >-
+              Motorvärmaren verkar inte vara inkopplad
+              (avfärd {{ as_timestamp(states('sensor.eh_departure')) | timestamp_custom('%H:%M') }}).
+
+
+- alias: "Engine heater: no power"
+  id: ec061d03-9436-40d5-8ad7-aed8ffd9ddb3
+  trace:
+    stored_traces: 10
+  triggers:
+    - trigger: state
+      entity_id: switch.ctek_outlet
+      from: "off"
+      to: "on"
+      for: "00:02:00"
+
+  conditions:
+    - condition: numeric_state
+      entity_id: sensor.ctek_outlet_power
+      below: input_number.eh_connected_power
+    - condition: state
+      entity_id: person.linus
+      state: home
+
+  actions:
+    - action: notify.mobile_app_kb2003
+      data:
+        title: "Motorvärmare"
+        message: >-
+          Motorvärmaren är på men drar ingen ström ({{ states('sensor.ctek_outlet_power') }} W) – är sladden i?

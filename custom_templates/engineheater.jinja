@@ -1,12 +1,50 @@
-{# Next engine heater departure as an ISO timestamp.
-   Today's departure until departure + eh_delay + 5 min has passed, then tomorrow's
-   (the margin keeps the turn-off time trigger from racing the sensor roll-over).
-   Empty string if the helpers have no value. #}
-{% macro eh_next_departure() -%}
-{%- set dep = today_at(states('input_datetime.eh_departure_time')) if has_value('input_datetime.eh_departure_time') else none -%}
-{%- if dep is not none -%}
-{%- set delay = states('input_number.eh_delay') | int(0) -%}
-{%- if now() >= dep + timedelta(minutes=delay + 5) -%}{%- set dep = dep + timedelta(days=1) -%}{%- endif -%}
-{{ dep.isoformat() }}
+{# Engine heater departure logic.
+   A "trip" is returned as "<iso departure>|<trip>|<preschool start>|<preschool end>",
+   trip = manual | preschool_morning | preschool_afternoon. Empty string if nothing can be computed. #}
+
+{# Departure for one date (YYYY-MM-DD).
+   Preschool mode: Lo's first time registration that day with times decides:
+   start before 08:00 -> morning drop-off (start - drive), otherwise afternoon pickup (end - drive).
+   No preschool / mode off -> manual input_datetime.eh_departure_time.
+   days / mode override the live schedule and toggle (for testing only). #}
+{% macro eh_trip_for(date_str, days=none, mode=none) -%}
+{%- set offset = (strptime(date_str, '%Y-%m-%d').date() - now().date()).days -%}
+{%- set mode_on = mode if mode is not none else is_state('input_boolean.eh_preschool_mode', 'on') -%}
+{%- set ns = namespace(start=none, end=none) -%}
+{%- if mode_on -%}
+  {%- set sched = days if days is not none else (state_attr('sensor.infomentor_nordin_granskog_lo_schedule', 'schedule_days') or []) -%}
+  {%- for day in sched if day.get('date') == date_str -%}
+    {%- for r in (day.get('time_registrations') or []) if r.get('start_time') and r.get('end_time') and ns.start is none -%}
+      {%- set ns.start = r.start_time -%}{%- set ns.end = r.end_time -%}
+    {%- endfor -%}
+  {%- endfor -%}
 {%- endif -%}
+{%- if ns.start is not none -%}
+  {%- set drive = timedelta(minutes=states('input_number.eh_preschool_drive') | int(10)) -%}
+  {%- if ns.start < '08:00' -%}
+{{ (today_at(ns.start) + timedelta(days=offset) - drive).isoformat() }}|preschool_morning|{{ ns.start }}|{{ ns.end }}
+  {%- else -%}
+{{ (today_at(ns.end) + timedelta(days=offset) - drive).isoformat() }}|preschool_afternoon|{{ ns.start }}|{{ ns.end }}
+  {%- endif -%}
+{%- elif has_value('input_datetime.eh_departure_time') -%}
+{{ (today_at(states('input_datetime.eh_departure_time')) + timedelta(days=offset)).isoformat() }}|manual||
+{%- endif -%}
+{%- endmacro %}
+
+{# Next trip: today's until departure + eh_delay + 5 min has passed, then tomorrow's
+   (the margin keeps the turn-off time trigger from racing the sensor roll-over). #}
+{% macro eh_next_trip() -%}
+{%- set delay = timedelta(minutes=states('input_number.eh_delay') | int(0) + 5) -%}
+{%- set ns = namespace(trip='') -%}
+{%- for off in [0, 1] if ns.trip == '' -%}
+  {%- set t = eh_trip_for((now().date() + timedelta(days=off)) | string) -%}
+  {%- set dep = as_datetime(t.split('|')[0], none) -%}
+  {%- if dep is not none and (off == 1 or now() < dep + delay) -%}{%- set ns.trip = t -%}{%- endif -%}
+{%- endfor -%}
+{{ ns.trip }}
+{%- endmacro %}
+
+{# Next departure as an ISO timestamp (empty if unknown). #}
+{% macro eh_next_departure() -%}
+{{ eh_next_trip().split('|')[0] }}
 {%- endmacro %}

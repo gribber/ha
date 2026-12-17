@@ -2,3 +2,14 @@ eh_departure_time:
   name: "Departure time"
   has_date: false
   has_time: yes
+
+
+eh_precheck_evening:
+  name: "Kontroll kväll"
+  has_date: false
+  has_time: true
+
+eh_precheck_lunch:
+  name: "Kontroll lunch"
+  has_date: false
+  has_time: true

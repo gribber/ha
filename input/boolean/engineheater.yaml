@@ -6,3 +6,7 @@ eh_skip_next:
 
 eh_worksdays_only:
   name: "Workdays only"
+
+eh_preschool_mode:
+  name: "Använd förskoleschema"
+  icon: mdi:human-male-child

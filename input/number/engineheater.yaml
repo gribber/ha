@@ -21,3 +21,20 @@ eh_max_temp:
   max: 20
   step: 1
   unit_of_measurement: "°C"
+
+
+eh_preschool_drive:
+  name: "Körtid förskola"
+  icon: mdi:car-clock
+  min: 0
+  max: 30
+  step: 1
+  unit_of_measurement: min
+
+eh_connected_power:
+  name: "Effektgräns ansluten"
+  icon: mdi:power-plug
+  min: 10
+  max: 500
+  step: 10
+  unit_of_measurement: W
