@@ -20,4 +20,4 @@
   unique_id: 8711d46d-691d-469f-98ac-83a2e9461975
   entities:
     - light.office_ceiling_1
-    - light.office_ceiling_2
+    # - light.office_ceiling_2
