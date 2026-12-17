@@ -1,0 +1,12 @@
+{# Next engine heater departure as an ISO timestamp.
+   Today's departure until departure + eh_delay + 5 min has passed, then tomorrow's
+   (the margin keeps the turn-off time trigger from racing the sensor roll-over).
+   Empty string if the helpers have no value. #}
+{% macro eh_next_departure() -%}
+{%- set dep = today_at(states('input_datetime.eh_departure_time')) if has_value('input_datetime.eh_departure_time') else none -%}
+{%- if dep is not none -%}
+{%- set delay = states('input_number.eh_delay') | int(0) -%}
+{%- if now() >= dep + timedelta(minutes=delay + 5) -%}{%- set dep = dep + timedelta(days=1) -%}{%- endif -%}
+{{ dep.isoformat() }}
+{%- endif -%}
+{%- endmacro %}

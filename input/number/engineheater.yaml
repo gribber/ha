@@ -13,3 +13,11 @@ eh_delay:
   max: 59
   step: 1
   unit_of_measurement: min
+
+eh_max_temp:
+  name: "Don't heat above"
+  icon: mdi:thermometer-off
+  min: -10
+  max: 20
+  step: 1
+  unit_of_measurement: "°C"

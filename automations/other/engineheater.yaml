@@ -1,16 +1,27 @@
 - alias: "Engine heater: activate"
   id: 93bf09da-1503-432c-9797-95212c42c55b
+  mode: single
   trace:
     stored_traces: 10
   triggers:
-    trigger: template
-    value_template: >
-      {% set departure_time = today_at(states('input_datetime.eh_departure_time')) %}
-      {% set offset_mins = states('sensor.eh_temp_adjusted_time') | float(0) %}
-      {% set start_time = departure_time - timedelta(minutes=offset_mins) %}
-      {{ start_time <= now() < departure_time }}
+    - trigger: time
+      at: sensor.eh_start_time
+    # Catch-up: enabled / un-skipped / start moved earlier / restart while inside the window
+    - trigger: state
+      entity_id: input_boolean.eh_enabled
+      to: "on"
+    - trigger: state
+      entity_id: input_boolean.eh_skip_next
+      to: "off"
+    - trigger: state
+      entity_id: sensor.eh_start_time
+    - trigger: homeassistant
+      event: start
 
-  conditions: 
+  conditions:
+    - condition: time
+      after: sensor.eh_start_time
+      before: input_datetime.eh_departure_time
     - condition: state
       entity_id: switch.ctek_outlet
       state: "off"
@@ -24,20 +35,29 @@
       conditions:
         - condition: state
           entity_id: input_boolean.eh_worksdays_only
-          state: 'off'
-        - condition: and
-          conditions:
-            - condition: state
-              entity_id: input_boolean.workday_linus
-              state: 'on'
-            - condition: state
-              entity_id: input_boolean.eh_worksdays_only
-              state: 'on'
+          state: "off"
+        - condition: state
+          entity_id: input_boolean.workday_linus
+          state: "on"
+    # Only once per heating window, so a manual turn-off isn't undone by a catch-up trigger
+    - condition: template
+      value_template: >-
+        {% set last = this.attributes.last_triggered %}
+        {{ last is none or last < as_datetime(states('sensor.eh_start_time')) }}
 
   actions:
-    - action: homeassistant.turn_on
+    - action: switch.turn_on
       target:
         entity_id: switch.ctek_outlet
+    - action: notify.mobile_app_kb2003
+      continue_on_error: true
+      data:
+        title: "Motorvärmare"
+        message: >-
+          På – {{ states('sensor.eh_effective_temperature') }} °C
+          ({{ 'prognos' if state_attr('sensor.eh_effective_temperature', 'source') == 'forecast' else 'uppmätt' }}),
+          {{ states('sensor.eh_temp_adjusted_time') }} min,
+          avfärd {{ states('input_datetime.eh_departure_time')[:5] }}
 
 
 - alias: "Engine heater: deactivate"
@@ -45,17 +65,18 @@
   trace:
     stored_traces: 10
   triggers:
-    trigger: time
-    at: sensor.eh_departure_time_with_offset
-
-  conditions:
-    - condition: state
-      entity_id: input_boolean.eh_enabled
-      state: "on"
+    - trigger: time
+      at: sensor.eh_departure_time_with_offset
 
   actions:
-    - action: homeassistant.turn_off
+    - action: input_boolean.turn_off
       target:
-        entity_id: 
-          - switch.ctek_outlet
-          - input_boolean.eh_skip_next
+        entity_id: input_boolean.eh_skip_next
+    - if:
+        - condition: state
+          entity_id: input_boolean.eh_enabled
+          state: "on"
+      then:
+        - action: switch.turn_off
+          target:
+            entity_id: switch.ctek_outlet

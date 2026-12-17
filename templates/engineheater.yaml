@@ -1,41 +1,118 @@
+# Engine heater: runtime based on the coldest of forecast (met.no) and measured outdoor temperature.
+
+# Lowest forecast temperature during the heating window before the next departure.
+- trigger:
+    - trigger: time_pattern
+      minutes: "/15"
+    - trigger: homeassistant
+      event: start
+    - trigger: event
+      event_type: event_template_reloaded
+    - trigger: state
+      entity_id:
+        - input_datetime.eh_departure_time
+        - input_number.eh_max_runtime
+        - input_number.eh_delay
+
+  action:
+    - action: weather.get_forecasts
+      continue_on_error: true
+      target:
+        entity_id: weather.home
+      data:
+        type: hourly
+      response_variable: fc
+    - variables:
+        departure: >-
+          {% from 'engineheater.jinja' import eh_next_departure %}
+          {{ eh_next_departure() }}
+        window_temps: >-
+          {% set dep = as_datetime(departure, none) %}
+          {% set hourly = fc['weather.home'].forecast
+             if fc is defined and fc is mapping and 'weather.home' in fc else [] %}
+          {% if dep is none %}
+            []
+          {% else %}
+            {% set start = dep - timedelta(minutes=states('input_number.eh_max_runtime') | int(180) + 60) %}
+            {% set ns = namespace(t=[]) %}
+            {% for f in hourly %}
+              {% set ts = as_datetime(f.datetime, none) %}
+              {% if ts is not none and start <= ts <= dep and f.temperature is number %}
+                {% set ns.t = ns.t + [f.temperature] %}
+              {% endif %}
+            {% endfor %}
+            {{ ns.t }}
+          {% endif %}
+
+  sensor:
+    - name: eh_forecast_temperature
+      unique_id: 2b259b91-5072-4eac-8b5d-b66fc1c06f91
+      device_class: temperature
+      unit_of_measurement: "°C"
+      state_class: measurement
+      icon: mdi:weather-snowy
+      state: "{{ window_temps | min }}"
+      availability: "{{ window_temps | count > 0 }}"
+      attributes:
+        next_departure: "{{ departure }}"
+        hours_used: "{{ window_temps | count }}"
+
 - sensor:
-  - name: eh_forecast_temperature
-    unique_id: 2b259b91-5072-4eac-8b5d-b66fc1c06f91
-    device_class: temperature
-    unit_of_measurement: "°C"
-    state: "{{ states('sensor.outdoor_min_moving_average') }}"
-    availability: >
-      {{ not (
-        [ states('sensor.outdoor_min_moving_average') ] 
-        | select('equalto', ['unknown', 'unavailable', 'none']) 
-        | list) }}
+    # Coldest of forecast and measured; falls back to whichever is available.
+    - name: eh_effective_temperature
+      unique_id: e13a9759-ceeb-41e8-84d2-74a74b76232a
+      device_class: temperature
+      unit_of_measurement: "°C"
+      icon: mdi:thermometer-chevron-down
+      state: >-
+        {% set ns = namespace(t=[]) %}
+        {% for e in ['sensor.eh_forecast_temperature', 'sensor.outdoor_min_moving_average'] %}
+          {% if has_value(e) and states(e) | is_number %}{% set ns.t = ns.t + [states(e) | float] %}{% endif %}
+        {% endfor %}
+        {{ ns.t | min | round(1) }}
+      availability: >-
+        {{ has_value('sensor.eh_forecast_temperature') or has_value('sensor.outdoor_min_moving_average') }}
+      attributes:
+        source: >-
+          {% set f = states('sensor.eh_forecast_temperature') | float(none) %}
+          {% set m = states('sensor.outdoor_min_moving_average') | float(none) %}
+          {% if f is none %}measured
+          {% elif m is none %}forecast
+          {% else %}{{ 'forecast' if f <= m else 'measured' }}{% endif %}
 
-  - name: eh_temp_adjusted_time
-    unique_id: 5aefb9b3-5c14-4091-b668-fac2ec81f83b
-    unit_of_measurement: min
-    icon: mdi:timer-play
-    state: >-
-      {% set temp = states('sensor.eh_forecast_temperature')|int(0) %}
-      {% if temp <= -15 %} {% set t = 1 %}
-      {% elif temp > 5 %} {% set t = 20 %}
-      {% else %} {% set t = (15 + temp) %}
-      {% endif %}
-      {{ (states('input_number.eh_max_runtime')|round(0)/(t**0.3))|int }}
-    availability: >
-      {{ not (
-        [ states('sensor.eh_forecast_temperature'), states('input_number.eh_max_runtime') ] 
-        | select('equalto', ['unknown', 'unavailable', 'none']) 
-        | list) }}
+    # Minutes to run: max_runtime / t^0.3 where t = 15 + temp clamped to 1..20; 0 above the cutoff.
+    - name: eh_temp_adjusted_time
+      unique_id: 5aefb9b3-5c14-4091-b668-fac2ec81f83b
+      unit_of_measurement: min
+      icon: mdi:timer-play
+      state: >-
+        {% set temp = states('sensor.eh_effective_temperature') | float %}
+        {% if temp > states('input_number.eh_max_temp') | float(10) %}
+          0
+        {% else %}
+          {% set t = [[15 + temp, 1] | max, 20] | min %}
+          {{ (states('input_number.eh_max_runtime') | float / (t ** 0.3)) | round(0) | int }}
+        {% endif %}
+      availability: >-
+        {{ has_value('sensor.eh_effective_temperature') and has_value('input_number.eh_max_runtime') }}
 
-  - name: eh_departure_time_with_offset
-    unique_id: 42671053-d76a-4b2e-9e47-a057ca0deee6
-    device_class: timestamp
-    state: >
-      {% set current = today_at(states('input_datetime.eh_departure_time')) %}
-      {% set add_min = states('input_number.eh_delay') | int %}
-      {{ (current + timedelta(minutes = add_min)) }}
-    availability: >
-      {{ not (
-        [ states('input_datetime.eh_departure_time'), states('input_number.eh_delay') ] 
-        | select('equalto', ['unknown', 'unavailable', 'none']) 
-        | list) }}
+    - name: eh_start_time
+      unique_id: 69831db8-8527-40f0-b2a7-cc9fb15f4687
+      device_class: timestamp
+      icon: mdi:car-clock
+      state: >-
+        {% from 'engineheater.jinja' import eh_next_departure %}
+        {{ (as_datetime(eh_next_departure()) - timedelta(minutes=states('sensor.eh_temp_adjusted_time') | int)).isoformat() }}
+      availability: >-
+        {% from 'engineheater.jinja' import eh_next_departure %}
+        {{ eh_next_departure() != '' and states('sensor.eh_temp_adjusted_time') | int(0) > 0 }}
+
+    - name: eh_departure_time_with_offset
+      unique_id: 42671053-d76a-4b2e-9e47-a057ca0deee6
+      device_class: timestamp
+      state: >-
+        {% from 'engineheater.jinja' import eh_next_departure %}
+        {{ (as_datetime(eh_next_departure()) + timedelta(minutes=states('input_number.eh_delay') | int)).isoformat() }}
+      availability: >-
+        {% from 'engineheater.jinja' import eh_next_departure %}
+        {{ eh_next_departure() != '' and has_value('input_number.eh_delay') }}
