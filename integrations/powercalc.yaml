@@ -9,14 +9,25 @@ sensors:
         include:
           area: parkering_och_uppfart
           filter:
-            domain: light
+            domain: sensor
+            # only powercalc sensors on devices that have a light (registry based, no startup race)
+            template: &light_device_entities >-
+              {% set ns = namespace(e=[]) %}
+              {% for a in areas() %}{% for d in area_devices(a) %}
+              {% set ents = device_entities(d) %}
+              {% if ents | select('match', 'light\\.') | first %}{% set ns.e = ns.e + ents %}{% endif %}
+              {% endfor %}{% endfor %}
+              {{ ns.e }}
+          include_non_powercalc_sensors: false
 
       - create_group: "outdoor ambience"
         unique_id: 4dbfacbd-7fc4-40a6-a4e6-26e385db0f12
         include:
           area: dekoration_ute
           filter:
-            domain: light
+            domain: sensor
+            template: *light_device_entities
+          include_non_powercalc_sensors: false
         entities:
           - entity_id: light.greenhouse_plug
             standby_power: 0.23
@@ -31,7 +42,9 @@ sensors:
         include:
           area: uterum
           filter:
-            domain: light
+            domain: sensor
+            template: *light_device_entities
+          include_non_powercalc_sensors: false
       - create_group: "kitchen"
         unique_id: 24069df6-d3f6-443a-9cc2-ea50b2f1d064
         # include:
@@ -45,7 +58,9 @@ sensors:
         include:
           area: kitchen
           filter:
-            domain: light
+            domain: sensor
+            template: *light_device_entities
+          include_non_powercalc_sensors: false
         entities:
           - entity_id: light.kitchen_sink
             standby_power: 0.38
@@ -56,7 +71,9 @@ sensors:
         include:
           area: allrum
           filter:
-            domain: light
+            domain: sensor
+            template: *light_device_entities
+          include_non_powercalc_sensors: false
         entities:
           - entity_id: light.julgranen
             standby_power: 2.13
@@ -71,7 +88,9 @@ sensors:
         include:
           area: badrum_nere
           filter:
-            domain: light
+            domain: sensor
+            template: *light_device_entities
+          include_non_powercalc_sensors: false
         entities:
           - entity_id: light.bathroom_downstairs_mirror
             standby_power: 1.2
@@ -82,7 +101,9 @@ sensors:
         include:
           area: toalett_uppe
           filter:
-            domain: light
+            domain: sensor
+            template: *light_device_entities
+          include_non_powercalc_sensors: false
         entities:
           - entity_id: light.upper_toilet
             power_sensor_id: sensor.upper_toilet_power
@@ -92,37 +113,49 @@ sensors:
         include:
           area: hallen
           filter:
-            domain: light
+            domain: sensor
+            template: *light_device_entities
+          include_non_powercalc_sensors: false
       - create_group: "living room"
         unique_id: 0d8e5469-4703-443e-9110-78f7c27f8319
         include:
           area: living_room
           filter:
-            domain: light
+            domain: sensor
+            template: *light_device_entities
+          include_non_powercalc_sensors: false
       - create_group: "hallway upstairs"
         unique_id: f4e03db2-285a-4c76-98ad-f4b04b7c4e02
         include:
           area: hall_uppe
           filter:
-            domain: light
+            domain: sensor
+            template: *light_device_entities
+          include_non_powercalc_sensors: false
       - create_group: "office"
         unique_id: ffbefefc-deec-4da8-a06e-841890dc8d43
         include:
           area: hobbyrummet
           filter:
-            domain: light
+            domain: sensor
+            template: *light_device_entities
+          include_non_powercalc_sensors: false
       - create_group: "bedroom"
         unique_id: 88566455-3dcf-4aa3-968c-e9545e92b64e
         include:
           area: bedroom
           filter:
-            domain: light
+            domain: sensor
+            template: *light_device_entities
+          include_non_powercalc_sensors: false
       - create_group: "laundry room"
         unique_id: 6876c60a-971b-4d89-a3f8-0a8c7110c0ea
         include:
           area: tvattstuga
           filter:
-            domain: light
+            domain: sensor
+            template: *light_device_entities
+          include_non_powercalc_sensors: false
         entities:
           - entity_id: switch.laundry_room_channel_1
             power_sensor_id: sensor.laundry_room_channel_1_power
@@ -132,7 +165,9 @@ sensors:
         include:
           area: gastrum
           filter:
-            domain: light
+            domain: sensor
+            template: *light_device_entities
+          include_non_powercalc_sensors: false
         entities:
           - entity_id: light.guestroom_plug
             fixed:
@@ -146,7 +181,9 @@ sensors:
         include:
           area: garage
           filter:
-            domain: light
+            domain: sensor
+            template: *light_device_entities
+          include_non_powercalc_sensors: false
         entities:
           - entity_id: switch.garage_garage_bench
             power_sensor_id: sensor.garage_garage_bench_power
@@ -160,19 +197,25 @@ sensors:
         include:
           area: teknikrum
           filter:
-            domain: light
+            domain: sensor
+            template: *light_device_entities
+          include_non_powercalc_sensors: false
       - create_group: "boiler_room"
         unique_id: 8d0333ee-7245-480d-97d8-5b5450c80049
         include:
           area: pannrum
           filter:
-            domain: light
+            domain: sensor
+            template: *light_device_entities
+          include_non_powercalc_sensors: false
       - create_group: "washhouse"
         unique_id: b5bdb743-c3ab-400e-afc3-d5822341050e
         include:
           area: grovtvattstuga
           filter:
-            domain: light
+            domain: sensor
+            template: *light_device_entities
+          include_non_powercalc_sensors: false
 
   - entity_id: sensor.dummy
     unique_id: 3788b38d-5330-4c7e-a0ea-8565dda2c6c9
