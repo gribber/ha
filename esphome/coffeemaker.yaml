@@ -82,6 +82,7 @@ light:
     type: GRB
     variant: WS2812
     pin: GPIO3
+    method: esp8266_dma   # the default on GPIO3; stated explicitly
     num_leds: 10
     id: water_level_light
     name: "Water level light"
