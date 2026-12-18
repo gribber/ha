@@ -25,6 +25,10 @@
     - condition: state
       entity_id: input_boolean.ev_charge_paused
       state: "off"
+    # A charger reset by script.ev_ensure_charging can report Available -> Preparing without an unplug
+    - condition: state
+      entity_id: script.ev_ensure_charging
+      state: "off"
 
   actions:
     # Meter reading at plug-in: the kWh limit counts from here (sensor.ev_charge_energy_needed)
