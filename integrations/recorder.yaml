@@ -19,6 +19,7 @@ include:
     - switch
     - media_player
     - person
+    - script
     - sensor
     - vacuum
     - lawn_mower
