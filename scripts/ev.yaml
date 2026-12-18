@@ -34,6 +34,10 @@ ev_charge_now:
         - action: input_boolean.turn_off
           target:
             entity_id: input_boolean.ev_charge_paused
+        # The car does not always wake when current returns after a hold
+        - action: script.turn_on
+          target:
+            entity_id: script.ev_ensure_charging
     - if: "{{ has_value('number.charger_session_current_limit') and states('number.charger_session_current_limit') | float(-1) == 0 }}"
       then:
         - action: notify.family
@@ -154,5 +158,96 @@ ev_charge_pause:
     - action: notify.family
       data:
         message: clear_notification
+        data:
+          tag: ev_charge_selection
+
+# Watchdog after a resume (0 A hold -> max): the Kona sometimes stays SuspendedEV when current returns after a
+# hold, and the CTEK may then fault and end the session (seen 15/12, 16/12, 18/12). Escalates step by step and
+# logs which step got charging going. Started with script.turn_on by ev_charge_now and ev_resume_paused_charging.
+ev_ensure_charging:
+  alias: ev_ensure_charging
+  icon: mdi:ev-plug-type2
+  mode: single
+  trace:
+    stored_traces: 10
+  sequence:
+    - wait_template: "{{ is_state('sensor.charger_status_connector', 'Charging') }}"
+      timeout: "00:02:00"
+      continue_on_timeout: true
+    - if: "{{ wait.completed }}"
+      then:
+        - stop: "Charging"
+    # Unplugged, held again or (nearly) full: nothing to recover
+    - condition: template
+      value_template: >
+        {{ states('sensor.charger_status_connector') not in ['Available', 'unavailable', 'unknown']
+           and states('number.charger_session_current_limit') | float(-1) != 0
+           and states('sensor.ev_charge_energy_needed') | float(0) >= 1 }}
+
+    # Step 1: wake the car and ask it to charge (Bluelink)
+    - action: logbook.log
+      data:
+        name: EV-laddning
+        message: >
+          startade inte efter återupptagning ({{ states('sensor.charger_status_connector') }}), väcker bilen
+        entity_id: script.ev_ensure_charging
+    - action: switch.turn_on
+      continue_on_error: true
+      target:
+        entity_id: switch.kona_ev_charging
+    - wait_template: "{{ is_state('sensor.charger_status_connector', 'Charging') }}"
+      timeout: "00:03:00"
+      continue_on_timeout: true
+    - if: "{{ wait.completed }}"
+      then:
+        - action: logbook.log
+          data:
+            name: EV-laddning
+            message: startade efter att bilen väckts
+            entity_id: script.ev_ensure_charging
+        - stop: "Charging after waking the car"
+    - condition: template
+      value_template: >
+        {{ states('sensor.charger_status_connector') not in ['Available', 'unavailable', 'unknown']
+           and states('number.charger_session_current_limit') | float(-1) != 0 }}
+
+    # Step 2: restart the charger session (RemoteStop/RemoteStart; the new transaction has no 0 A profile)
+    - action: logbook.log
+      data:
+        name: EV-laddning
+        message: >
+          startade inte efter väckning ({{ states('sensor.charger_status_connector') }}), startar om laddsessionen
+        entity_id: script.ev_ensure_charging
+    - action: switch.turn_off
+      continue_on_error: true
+      target:
+        entity_id: switch.charger_charge_control
+    - delay: "00:00:15"
+    - action: switch.turn_on
+      continue_on_error: true
+      target:
+        entity_id: switch.charger_charge_control
+    - wait_template: "{{ is_state('sensor.charger_status_connector', 'Charging') }}"
+      timeout: "00:03:00"
+      continue_on_timeout: true
+    - if: "{{ wait.completed }}"
+      then:
+        - action: logbook.log
+          data:
+            name: EV-laddning
+            message: startade efter omstart av laddsessionen
+            entity_id: script.ev_ensure_charging
+        - stop: "Charging after restarting the session"
+    - condition: template
+      value_template: "{{ states('sensor.charger_status_connector') not in ['Available', 'unavailable', 'unknown'] }}"
+
+    # Step 3: give up and tell someone
+    - action: notify.family
+      data:
+        title: "Laddningen startade inte"
+        message: >
+          Laddboxen: {{ states('sensor.charger_status_connector') }}{% if states('sensor.charger_error_code_connector') not in ['NoError', 'unknown', 'unavailable'] %}
+          ({{ states('sensor.charger_error_code_connector') }}){% endif %}. Varken väckning av bilen eller omstart av
+          laddsessionen hjälpte. Dra ur och sätt i kabeln.
         data:
           tag: ev_charge_selection

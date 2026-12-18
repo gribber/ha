@@ -35,7 +35,7 @@
       data:
         value: "{{ states('sensor.ctek_energy') | float(0) }}"
     # Hold charging until a choice is made. The session limit only exists once the charger has opened a transaction.
-    - wait_template: "{{ has_value('number.charger_session_current_limit') }}"
+    - wait_template: "{{ not is_state('number.charger_session_current_limit', 'unavailable') }}"
       timeout: "00:01:00"
       continue_on_timeout: true
     - action: number.set_value
@@ -161,7 +161,7 @@
 
   actions:
     # After a restart the OCPP entity needs the charger to reconnect first
-    - wait_template: "{{ has_value('number.charger_session_current_limit') }}"
+    - wait_template: "{{ not is_state('number.charger_session_current_limit', 'unavailable') }}"
       timeout: "00:10:00"
       continue_on_timeout: true
     # Unplugged meanwhile: ev_reset_on_unplug has cleared the pause, nothing to resume
@@ -187,6 +187,11 @@
             message: "Laddboxen nekade att återuppta laddningen. Kontrollera laddboxen."
             data:
               tag: ev_charge_selection
+      else:
+        # The car does not always wake when current returns after a hold (scripts/ev.yaml)
+        - action: script.turn_on
+          target:
+            entity_id: script.ev_ensure_charging
 
 # Safety net: an HA restart during the plug-in question leaves charging held at 0 A. Apply the default choice.
 - alias: ev_resume_interrupted_choice
@@ -202,7 +207,7 @@
       entity_id: input_boolean.ev_charge_awaiting_choice
       state: "on"
   actions:
-    - wait_template: "{{ has_value('number.charger_session_current_limit') }}"
+    - wait_template: "{{ not is_state('number.charger_session_current_limit', 'unavailable') }}"
       timeout: "00:10:00"
       continue_on_timeout: true
     - action: input_boolean.turn_off
