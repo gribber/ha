@@ -11,7 +11,7 @@ esp32:
     type: esp-idf
     version: recommended
     sdkconfig_options:
-      CONFIG_BT_BLE_50_FEATURES_SUPPORTED: y
+      # BLE 5.0 must stay off with ble_client/bluetooth_proxy (connections fail with status 133)
       CONFIG_BT_BLE_42_FEATURES_SUPPORTED: y
       CONFIG_ESP_TASK_WDT_TIMEOUT_S: "10"
     # advanced:

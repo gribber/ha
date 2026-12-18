@@ -12,6 +12,10 @@ packages:
 
 mqtt: !remove
 
+# 3 bluetooth_proxy slots + 1 for the Anova ble_client
+esp32_ble:
+  max_connections: 4
+
 ble_client:
   - mac_address: 01:02:03:04:19:44
     id: anova_ble
