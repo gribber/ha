@@ -193,7 +193,7 @@ ev_ensure_charging:
             name: EV-laddning
             message: >
               laddboxen i fel ({{ states('sensor.charger_error_code_connector') }}), startar om laddboxen
-            entity_id: script.ev_ensure_charging
+            entity_id: sensor.ev_charge_status
         - action: button.press
           continue_on_error: true
           target:
@@ -221,7 +221,7 @@ ev_ensure_charging:
               data:
                 name: EV-laddning
                 message: startade efter omstart av laddboxen
-                entity_id: script.ev_ensure_charging
+                entity_id: sensor.ev_charge_status
             - stop: "Charging after charger reset"
         - condition: template
           value_template: "{{ states('sensor.charger_status_connector') not in ['Available', 'unavailable', 'unknown'] }}"
@@ -232,7 +232,7 @@ ev_ensure_charging:
         name: EV-laddning
         message: >
           startade inte efter återupptagning ({{ states('sensor.charger_status_connector') }}), väcker bilen
-        entity_id: script.ev_ensure_charging
+        entity_id: sensor.ev_charge_status
     - action: switch.turn_on
       continue_on_error: true
       target:
@@ -246,7 +246,7 @@ ev_ensure_charging:
           data:
             name: EV-laddning
             message: startade efter att bilen väckts
-            entity_id: script.ev_ensure_charging
+            entity_id: sensor.ev_charge_status
         - stop: "Charging after waking the car"
     - condition: template
       value_template: >
@@ -259,7 +259,7 @@ ev_ensure_charging:
         name: EV-laddning
         message: >
           startade inte efter väckning ({{ states('sensor.charger_status_connector') }}), startar om laddsessionen
-        entity_id: script.ev_ensure_charging
+        entity_id: sensor.ev_charge_status
     - action: switch.turn_off
       continue_on_error: true
       target:
@@ -278,7 +278,7 @@ ev_ensure_charging:
           data:
             name: EV-laddning
             message: startade efter omstart av laddsessionen
-            entity_id: script.ev_ensure_charging
+            entity_id: sensor.ev_charge_status
         - stop: "Charging after restarting the session"
     - condition: template
       value_template: "{{ states('sensor.charger_status_connector') not in ['Available', 'unavailable', 'unknown'] }}"
