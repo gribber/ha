@@ -1,5 +1,10 @@
+# Records the finished session (last cost/energy) and resets sensor.ctek_session_cost_import, which otherwise keeps
+# counting into the next session. The unplug trigger catches sessions that never left Charging the "normal" way,
+# e.g. Pausa (SuspendedEVSE) or a charger fault followed by unplugging; the cost condition stops a session that was
+# already recorded (meter reset to 0) from being recorded and notified twice.
 - alias: Notify when charging session ends
   id: 973d5c70-8c8e-4e4d-842d-c2665a165e64
+  mode: single
   trace:
     stored_traces: 10
   triggers:
@@ -15,8 +20,18 @@
     # kWh limit reached: held at 0 A (SuspendedEVSE), see ev_charge_energy_target_reached in ev.yaml
     - trigger: event
       event_type: ev_charge_energy_target_reached
+    # Unplugged: the session is over whatever state it was in
+    - trigger: state
+      entity_id: sensor.charger_status_connector
+      to: "Available"
+      not_from:
+        - unavailable
+        - unknown
 
-  conditions: []
+  conditions:
+    - condition: numeric_state
+      entity_id: sensor.ctek_session_cost_import
+      above: 0.5
 
   actions:
     - action: notify.send_message
