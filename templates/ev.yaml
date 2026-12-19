@@ -34,18 +34,23 @@
           {% set meter = states('sensor.ctek_energy') | float(0) %}
           {{ (meter - start if plugged and start > 0 and meter >= start else 0) | round(1) }}
 
-    # Minutes of charging needed: the car's own estimate, or (energy limit on) the remaining kWh at 11 kW
+    # Minutes of charging needed for sensor.ev_charge_energy_needed, from the temperature-based
+    # power model in custom_templates/ev.jinja (no dependency on the slow Kona integration)
     - name: "EV Charge Duration"
       unique_id: d7464939-b6e8-454e-8c9f-e5d58181debe
       unit_of_measurement: "min"
       device_class: duration
       icon: mdi:timer-outline
       state: >
-        {% set kona = states('sensor.kona_estimated_station_charge_duration') | float(0) %}
-        {% if is_state('input_boolean.ev_charge_energy_limit', 'on') %}
-          {% set m = (states('sensor.ev_charge_energy_needed') | float(0) / 11 * 60) | round(0, 'ceil') %}
-          {{ ([m, kona] | min if kona > 0 else m) | int }}
-        {% else %}{{ kona | int }}{% endif %}
+        {% from 'ev.jinja' import ev_charge_hours %}
+        {{ (ev_charge_hours(states('sensor.ev_charge_energy_needed') | float(0)) | float * 60) | round(0, 'ceil') | int }}
+      attributes:
+        warmup_kw: >
+          {% from 'ev.jinja' import ev_power_model %}{{ ev_power_model().split('|')[0] | float }}
+        warmup_h: >
+          {% from 'ev.jinja' import ev_power_model %}{{ ev_power_model().split('|')[1] | float }}
+        outdoor_temp: >
+          {% from 'ev.jinja' import ev_power_model %}{{ ev_power_model().split('|')[3] | float }}
 
     - name: "EV Optimal Charge Start Time"
       unique_id: 971398ff-a8e6-4160-8f54-016dc65f9647
@@ -126,14 +131,16 @@
         {{ result.best_start.isoformat() }}
 
     # Estimated cost to charge sensor.ev_charge_energy_needed (to the AC limit, or the kWh limit when set).
-    # Simulates charging at 11 kW slot by slot: cost = sum(kWh in slot * (spot incl. VAT + additions)).
+    # Simulates charging slot by slot with the temperature-based power model (custom_templates/ev.jinja):
+    # kWh in slot = E(t_end) - E(t_start), t = hours since charge start; cost = sum(kWh * (spot incl. VAT + additions)).
     - name: "EV Charge Cost Optimal"
       unique_id: a613e726-62ec-46f1-aba5-2536c365b0f4
       unit_of_measurement: "SEK"
       device_class: monetary
       icon: mdi:cash-clock
       state: >
-        {% set power_kw = 11 %}
+        {% from 'ev.jinja' import ev_power_model, ev_kwh_at %}
+        {% set model = ev_power_model() %}
         {% set energy = states('sensor.ev_charge_energy_needed') | float(0) %}
         {% set additions = states('sensor.electricity_price_additions_total') | float(0) %}
         {% set start = as_datetime(states('sensor.ev_optimal_charge_start_time')) %}
@@ -143,8 +150,9 @@
           {% set s = as_datetime(slot.start) | as_local %}
           {% set e = as_datetime(slot.end) | as_local %}
           {% if ns.remaining > 0 and e > start %}
-            {% set hours = (e - ([s, start] | max)).total_seconds() / 3600 %}
-            {% set kwh = [ns.remaining, power_kw * hours] | min %}
+            {% set t0 = (([s, start] | max) - start).total_seconds() / 3600 %}
+            {% set t1 = (e - start).total_seconds() / 3600 %}
+            {% set kwh = [ns.remaining, ev_kwh_at(t1, model) | float - ev_kwh_at(t0, model) | float] | min %}
             {% set ns.cost = ns.cost + kwh * (slot.value | float(0) + additions) %}
             {% set ns.remaining = ns.remaining - kwh %}
           {% endif %}
@@ -162,7 +170,8 @@
         charge_end: >
           {% set kwh = states('sensor.ev_charge_energy_needed') | float(0) %}
           {% set start = as_datetime(states('sensor.ev_optimal_charge_start_time')) %}
-          {{ (start + timedelta(hours=kwh / 11)).isoformat() if start is not none else none }}
+          {% from 'ev.jinja' import ev_charge_hours %}
+          {{ (start + timedelta(hours=ev_charge_hours(kwh) | float)).isoformat() if start is not none else none }}
 
     - name: "EV Charge Cost Now"
       unique_id: 1cfd97e9-969a-45a4-bc22-69c6632157a3
@@ -170,7 +179,8 @@
       device_class: monetary
       icon: mdi:cash-fast
       state: >
-        {% set power_kw = 11 %}
+        {% from 'ev.jinja' import ev_power_model, ev_kwh_at %}
+        {% set model = ev_power_model() %}
         {% set energy = states('sensor.ev_charge_energy_needed') | float(0) %}
         {% set additions = states('sensor.electricity_price_additions_total') | float(0) %}
         {% set start = now() %}
@@ -180,8 +190,9 @@
           {% set s = as_datetime(slot.start) | as_local %}
           {% set e = as_datetime(slot.end) | as_local %}
           {% if ns.remaining > 0 and e > start %}
-            {% set hours = (e - ([s, start] | max)).total_seconds() / 3600 %}
-            {% set kwh = [ns.remaining, power_kw * hours] | min %}
+            {% set t0 = (([s, start] | max) - start).total_seconds() / 3600 %}
+            {% set t1 = (e - start).total_seconds() / 3600 %}
+            {% set kwh = [ns.remaining, ev_kwh_at(t1, model) | float - ev_kwh_at(t0, model) | float] | min %}
             {% set ns.cost = ns.cost + kwh * (slot.value | float(0) + additions) %}
             {% set ns.remaining = ns.remaining - kwh %}
           {% endif %}
@@ -196,7 +207,8 @@
           {{ (states(this.entity_id) | float(0) / kwh) | round(3) if kwh > 0 and is_number(states(this.entity_id)) else none }}
         charge_end: >
           {% set kwh = states('sensor.ev_charge_energy_needed') | float(0) %}
-          {{ (now() + timedelta(hours=kwh / 11)).isoformat() }}
+          {% from 'ev.jinja' import ev_charge_hours %}
+          {{ (now() + timedelta(hours=ev_charge_hours(kwh) | float)).isoformat() }}
         extra_cost_vs_optimal: >
           {% set a = states(this.entity_id) %}{% set b = states('sensor.ev_charge_cost_optimal') %}
           {{ (a | float - b | float) | round(2) if is_number(a) and is_number(b) else none }}

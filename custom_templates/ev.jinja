@@ -10,3 +10,31 @@
 {%- else -%}{{ s.strftime('%-d/%-m %H:%M') }}{%- endif -%}
 {%- endif -%}
 {%- endmacro %}
+
+{#- Charging power model, fitted on 60 days of charger power vs sensor.outdoor_min (12/2026):
+    the car's plateau is 10.5 kW; in the cold the battery first takes a reduced warm-up power
+    P_w = clamp(7.8 + 0.2*T, 4.5, 10.5) kW for D = clamp(0.27*(5 - T), 0, 5) hours.
+    Already charging at >= 10 kW means the battery is warm (D = 0).
+    Returns "P_w|D|P_max|T". temp overrides sensor.outdoor_min (for testing). -#}
+{% macro ev_power_model(temp=none) -%}
+{%- set pmax = 10.5 -%}
+{%- set t = (temp if temp is not none else states('sensor.outdoor_min')) | float(5) -%}
+{%- set pw = [[7.8 + 0.2 * t, 4.5] | max, pmax] | min -%}
+{%- set d = [[0.27 * (5 - t), 0] | max, 5] | min -%}
+{%- if temp is none and states('sensor.charger_power_active_import') | float(0) >= 10 -%}{%- set d = 0 -%}{%- endif -%}
+{{ pw | round(3) }}|{{ d | round(3) }}|{{ pmax }}|{{ t }}
+{%- endmacro %}
+
+{#- kWh delivered after h hours of charging. model = output of ev_power_model() (computed if omitted). -#}
+{% macro ev_kwh_at(h, model=none) -%}
+{%- set m = (model if model is not none else ev_power_model()).split('|') | map('float') | list -%}
+{%- set h = [h | float(0), 0] | max -%}
+{{ m[0] * ([h, m[1]] | min) + m[2] * ([h - m[1], 0] | max) }}
+{%- endmacro %}
+
+{#- Hours needed to charge kwh. model = output of ev_power_model() (computed if omitted). -#}
+{% macro ev_charge_hours(kwh, model=none) -%}
+{%- set m = (model if model is not none else ev_power_model()).split('|') | map('float') | list -%}
+{%- set e = [kwh | float(0), 0] | max -%}
+{{ e / m[0] if e <= m[0] * m[1] else m[1] + (e - m[0] * m[1]) / m[2] }}
+{%- endmacro %}
