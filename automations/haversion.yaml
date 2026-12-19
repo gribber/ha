@@ -1,27 +1,31 @@
+# Compares against the last notified version (input_text), not from_state,
+# so a release that lands during a restart/outage is still reported.
 - alias: Notify on new HA version
   id: f98ff89c-0513-4993-a404-8e72f01da65a
+  mode: queued
   triggers:
-    trigger: state
-    id: version
-    entity_id: sensor.latest_ha_version
-    not_from:
-      - "none"
-      - "unknown"
-      - "unavailable"
-      - "null"
-    not_to:
-      - "none"
-      - "unknown"
-      - "unavailable"
-      - "null"
-
+    - trigger: state
+      entity_id: sensor.latest_ha_version
+      not_to:
+        - "unknown"
+        - "unavailable"
+        - ""
+  conditions:
+    - condition: template
+      value_template: "{{ trigger.to_state.state != states('input_text.ha_last_notified_version') }}"
   actions:
-    - choose:
-        - conditions: >
-            {% set ignore = ['unknown', 'unavailable', 'none', '', null] %}
-            {{ trigger.from_state.state not in ignore and trigger.to_state.state not in ignore and trigger.to_state.state != trigger.from_state.state }}
-          sequence:
-            - action: notify.mobile_app_kb2003
-              data:
-                title: "New HA release"
-                message: "version: {{ states('sensor.latest_ha_version') }}"
+    - variables:
+        old: "{{ states('input_text.ha_last_notified_version') }}"
+        new: "{{ trigger.to_state.state }}"
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.ha_last_notified_version
+      data:
+        value: "{{ new }}"
+    # First known value after setup: just store it, don't notify
+    - condition: template
+      value_template: "{{ old not in ['', 'unknown', 'unavailable'] }}"
+    - action: notify.mobile_app_kb2003
+      data:
+        title: "New HA release"
+        message: "version: {{ new }} (previous: {{ old }})"

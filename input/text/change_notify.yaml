@@ -1,7 +1,10 @@
-# Last notified values for automations/other/*_change.yaml
+# Last notified values for change-notify automations (bahnhof, ctc, haversion)
 bahnhof_last_price:
   name: Bahnhof last notified price
   max: 32
 ctc_last_software_version:
   name: CTC last notified software version
   max: 64
+ha_last_notified_version:
+  name: HA last notified release
+  max: 32
