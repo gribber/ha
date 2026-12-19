@@ -1,0 +1,38 @@
+- alias: "Kitchen: tablet screen"
+  id: 29a93b39-5013-4cfe-afbb-d085c14d1841
+  mode: restart
+  triggers:
+    - trigger: homeassistant
+      event: start
+
+    - trigger: event
+      event_type:
+        - automation_reloaded
+
+    - trigger: state
+      entity_id: input_boolean.kitchen_movement
+      to:
+        - "on"
+        - "off"
+
+  actions:
+    choose:
+      - alias: "movement: screen on"
+        conditions:
+          - condition: state
+            entity_id: input_boolean.kitchen_movement
+            state: "on"
+        sequence:
+          - action: switch.turn_on
+            target:
+              entity_id: switch.huawei_mediapad_t5_screen
+
+      - alias: "no movement: screen off"
+        conditions:
+          - condition: state
+            entity_id: input_boolean.kitchen_movement
+            state: "off"
+        sequence:
+          - action: switch.turn_off
+            target:
+              entity_id: switch.huawei_mediapad_t5_screen
