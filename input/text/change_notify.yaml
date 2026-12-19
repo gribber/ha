@@ -1,0 +1,7 @@
+# Last notified values for automations/other/*_change.yaml
+bahnhof_last_price:
+  name: Bahnhof last notified price
+  max: 32
+ctc_last_software_version:
+  name: CTC last notified software version
+  max: 64

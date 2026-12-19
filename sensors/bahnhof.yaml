@@ -3,3 +3,6 @@
   resource: "https://status.regerar.se/bahnhof_price.txt"
   name: servanet_bahnhof_price
   unit_of_measurement: SEK
+  scan_interval: 3600
+  value_template: "{{ value | trim }}"
+  availability: "{{ value is string and value | trim | is_number }}"

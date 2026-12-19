@@ -1,33 +1,40 @@
+# Compares against the last notified price (input_text), not from_state,
+# so a change hidden behind an outage is still reported.
 - alias: Notify when Bahnhof changes the price
   id: 3383e3b4-bbfe-4542-94f8-879e188762f3
+  mode: queued
   triggers:
-    trigger: state
-    entity_id: sensor.servanet_bahnhof_price
-    not_from:
-      - "none"
-      - "unknown"
-      - "unavailable"
-      - "null"
-    not_to:
-      - "none"
-      - "unknown"
-      - "unavailable"
-      - "null"
-
+    - trigger: state
+      entity_id: sensor.servanet_bahnhof_price
+      not_to:
+        - "unknown"
+        - "unavailable"
+        - ""
+  conditions:
+    - condition: template
+      value_template: >
+        {{ trigger.to_state.state | is_number and
+           trigger.to_state.state | float != states('input_text.bahnhof_last_price') | float(-1) }}
   actions:
-    - choose:
-        - conditions: >
-            {% set ignore = ['unknown', 'unavailable', 'none', '', null] %}
-            {{ trigger.from_state.state not in ignore and trigger.to_state.state not in ignore and trigger.to_state.state != trigger.from_state.state }}
-          sequence:
-            - action: notify.send_message
-              data:
-                entity_id: notify.telegram_castle
-                title: Bahnhof
-                message: >
-                  Priset har ändrats från {{trigger.from_state.state}}kr till {{trigger.to_state.state}}kr
-            - action: notify.mobile_app_kb2003
-              data:
-                title: "Bahnhof"
-                message: >
-                  Priset har ändrats från {{trigger.from_state.state}}kr till {{trigger.to_state.state}}kr
+    - variables:
+        old: "{{ states('input_text.bahnhof_last_price') }}"
+        new: "{{ trigger.to_state.state }}"
+        msg: "Priset har ändrats från {{ old }} kr till {{ new }} kr"
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.bahnhof_last_price
+      data:
+        value: "{{ new }}"
+    # First known value after setup: just store it, don't notify
+    - condition: template
+      value_template: "{{ old | is_number }}"
+    - action: notify.send_message
+      target:
+        entity_id: notify.telegram_castle
+      data:
+        title: Bahnhof
+        message: "{{ msg }}"
+    - action: notify.mobile_app_kb2003
+      data:
+        title: Bahnhof
+        message: "{{ msg }}"

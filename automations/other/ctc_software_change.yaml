@@ -1,33 +1,38 @@
+# Compares against the last notified version (input_text), not from_state,
+# so a change hidden behind an outage/empty response is still reported.
 - alias: Notify when CTC releases new software
   id: 4729a25a-8eef-421d-8460-b932bc27d4ce
+  mode: queued
   triggers:
-    trigger: state
-    entity_id: sensor.ctc_software_version
-    not_from:
-      - "none"
-      - "unknown"
-      - "unavailable"
-      - "null"
-    not_to:
-      - "none"
-      - "unknown"
-      - "unavailable"
-      - "null"
-
+    - trigger: state
+      entity_id: sensor.ctc_software_version
+      not_to:
+        - "unknown"
+        - "unavailable"
+        - ""
+  conditions:
+    - condition: template
+      value_template: "{{ trigger.to_state.state != states('input_text.ctc_last_software_version') }}"
   actions:
-    - choose:
-        - conditions: >
-            {% set ignore = ['unknown', 'unavailable', 'none', '', null] %}
-            {{ trigger.from_state.state not in ignore and trigger.to_state.state not in ignore and trigger.to_state.state != trigger.from_state.state }}
-          sequence:
-            - action: notify.send_message
-              data:
-                entity_id: notify.telegram_castle
-                title: CTC
-                message: >
-                  CTC har släppt en ny mjukvaruversion: {{trigger.to_state.state}} (gamla: {{trigger.from_state.state}})
-            - action: notify.mobile_app_kb2003
-              data:
-                title: "CTC"
-                message: >
-                  CTC har släppt en ny mjukvaruversion: {{trigger.to_state.state}} (gamla: {{trigger.from_state.state}})
+    - variables:
+        old: "{{ states('input_text.ctc_last_software_version') }}"
+        new: "{{ trigger.to_state.state }}"
+        msg: "CTC har släppt en ny mjukvaruversion: {{ new }} (gamla: {{ old }})"
+    - action: input_text.set_value
+      target:
+        entity_id: input_text.ctc_last_software_version
+      data:
+        value: "{{ new }}"
+    # First known value after setup: just store it, don't notify
+    - condition: template
+      value_template: "{{ old not in ['', 'unknown', 'unavailable'] }}"
+    - action: notify.send_message
+      target:
+        entity_id: notify.telegram_castle
+      data:
+        title: CTC
+        message: "{{ msg }}"
+    - action: notify.mobile_app_kb2003
+      data:
+        title: CTC
+        message: "{{ msg }}"
