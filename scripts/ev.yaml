@@ -182,9 +182,11 @@ ev_charge_pause:
         data:
           tag: ev_charge_selection
 
-# Hold check after every 0 A set. CTEK firmware r4.12.10 (OTA 22/12) accepts the 0 A TxProfile but ignores it
-# when it arrives right after plug-in, before the car first draws power: it then charges at 16 A (22/12 22:02).
-# Mid-session the same profile works (tested 23/12). So: wait, re-send 0 A if it is charging anyway, and as a last
+# Hold check after every 0 A set. Observed 22/12 after the OTA to CTEK firmware r4.12.10: a 0 A TxProfile sent
+# 2 s after StartTransaction, before the car first drew power, was Accepted but the charger charged at 16 A anyway.
+# Mid-session the same profile works (tested 23/12). Not in CTEK's release notes; r4.12.8 reworked current
+# assignment ("unable to assign current for an extended period"). r4.12.7 (0 A/SuspendedEVSE after SLAC) does not
+# apply: outlet is not PLC capable. Config checked 23/12: authmode 0, UserMin/MaxAssignment empty, unit Current. So: wait, re-send 0 A if it is charging anyway, and as a last
 # resort end the session (RemoteStop, input_boolean.ev_charge_stopped_remote); resume then uses RemoteStart.
 # Started with script.turn_on after the 0 A set in the plug-in automation, ev_charge_optimal, ev_charge_pause
 # and ev_charge_energy_target_reached.

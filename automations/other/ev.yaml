@@ -4,8 +4,8 @@
 # If nobody answers within 5 min, input_select.ev_charge_default_mode decides.
 # "Bästa tiden" pauses by setting number.charger_session_current_limit (OCPP TxProfile bound to the running
 # transaction) to 0 A -> status SuspendedEVSE. ev_resume_paused_charging raises it back to max at the scheduled start.
-# Every 0 A set is followed by script.ev_verify_hold: CTEK firmware r4.12.10 (22/12) can ignore a hold sent right
-# after plug-in. It re-sends 0 A, then ends the session (RemoteStop) if needed; resume then uses RemoteStart.
+# Every 0 A set is followed by script.ev_verify_hold: after CTEK firmware r4.12.10 (22/12) a hold sent right after
+# plug-in was accepted but ignored (observed, not in CTEK's release notes; details in scripts/ev.yaml). It re-sends 0 A, then ends the session (RemoteStop) if needed; resume then uses RemoteStart.
 # The station-wide number.charger_maximum_current (ChargePointMaxProfile) is rejected by this CTEK, so it is not used.
 # Unplugging (or HA starting with the cable out) clears all pause/hold state: ev_reset_on_unplug.
 - alias: ev_charger_connected_choose_charge_mode
