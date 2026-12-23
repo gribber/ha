@@ -1,6 +1,6 @@
 # EV charge mode choice, used by the plug-in automation (automations/other/ev.yaml) and the dashboard buttons.
 # Pausing uses number.charger_session_current_limit (OCPP TxProfile on the running session):
-# 0 A = paused (SuspendedEVSE), max = charging. Both scripts fire ev_charge_mode_selected so a pending
+# 0 A = paused (SuspendedEVSE), max = charging. Every hold is checked by ev_verify_hold (firmware r4.12 can ignore it). Both scripts fire ev_charge_mode_selected so a pending
 # plug-in question notification is closed when the choice comes from the dashboard.
 ev_charge_now:
   alias: ev_charge_now
@@ -18,6 +18,21 @@ ev_charge_now:
       event_data:
         choice: now
     # Resume after a scheduled pause (flag on) or a manual pause (limit below max, flag off)
+    # Session ended by ev_verify_hold (charger ignored the hold): start a new one
+    - if: "{{ is_state('input_boolean.ev_charge_stopped_remote', 'on') }}"
+      then:
+        - action: switch.turn_on
+          continue_on_error: true
+          target:
+            entity_id: switch.charger_charge_control
+        - action: input_boolean.turn_off
+          target:
+            entity_id:
+              - input_boolean.ev_charge_stopped_remote
+              - input_boolean.ev_charge_paused
+        - action: script.turn_on
+          target:
+            entity_id: script.ev_ensure_charging
     - if: >
         {{ is_state('input_boolean.ev_charge_paused', 'on')
            or (has_value('number.charger_session_current_limit')
@@ -96,6 +111,9 @@ ev_charge_optimal:
         entity_id: number.charger_session_current_limit
       data:
         value: 0
+    - action: script.turn_on
+      target:
+        entity_id: script.ev_verify_hold
     - if: "{{ states('number.charger_session_current_limit') | float(-1) == 0 }}"
       then:
         - action: input_datetime.set_datetime
@@ -142,6 +160,9 @@ ev_charge_pause:
         entity_id: number.charger_session_current_limit
       data:
         value: 0
+    - action: script.turn_on
+      target:
+        entity_id: script.ev_verify_hold
     - action: input_boolean.turn_off
       target:
         entity_id: input_boolean.ev_charge_paused
@@ -160,6 +181,98 @@ ev_charge_pause:
         message: clear_notification
         data:
           tag: ev_charge_selection
+
+# Hold check after every 0 A set. CTEK firmware r4.12.10 (OTA 22/12) accepts the 0 A TxProfile but ignores it
+# when it arrives right after plug-in, before the car first draws power: it then charges at 16 A (22/12 22:02).
+# Mid-session the same profile works (tested 23/12). So: wait, re-send 0 A if it is charging anyway, and as a last
+# resort end the session (RemoteStop, input_boolean.ev_charge_stopped_remote); resume then uses RemoteStart.
+# Started with script.turn_on after the 0 A set in the plug-in automation, ev_charge_optimal, ev_charge_pause
+# and ev_charge_energy_target_reached.
+ev_verify_hold:
+  alias: ev_verify_hold
+  icon: mdi:shield-check
+  mode: restart
+  trace:
+    stored_traces: 10
+  sequence:
+    # Give the car time to start drawing if it is going to (22/12: Charging 3 s after the set, 16 A after 8 s)
+    - delay: "00:00:20"
+    - wait_template: >
+        {{ not is_state('sensor.charger_status_connector', 'Charging')
+           or states('sensor.charger_power_active_import') | float(0) < 0.5 }}
+      timeout: "00:00:40"
+      continue_on_timeout: true
+    - if: "{{ wait.completed }}"
+      then:
+        - stop: "Holding"
+    # Only act while a hold is still wanted (not resumed meanwhile)
+    - condition: template
+      value_template: "{{ states('number.charger_session_current_limit') | float(-1) == 0 }}"
+
+    # Step 1: send 0 A again, now that the session is charging
+    - action: logbook.log
+      data:
+        name: EV-laddning
+        message: >
+          laddboxen ignorerade pausen ({{ states('sensor.charger_power_active_import') }} kW), skickar 0 A igen
+        entity_id: sensor.ev_charge_status
+    - action: number.set_value
+      continue_on_error: true
+      target:
+        entity_id: number.charger_session_current_limit
+      data:
+        value: 0
+    - wait_template: >
+        {{ not is_state('sensor.charger_status_connector', 'Charging')
+           or states('sensor.charger_power_active_import') | float(0) < 0.5 }}
+      timeout: "00:01:00"
+      continue_on_timeout: true
+    - if: "{{ wait.completed }}"
+      then:
+        - action: logbook.log
+          data:
+            name: EV-laddning
+            message: pausen höll efter att 0 A skickats igen
+            entity_id: sensor.ev_charge_status
+        - stop: "Holding after re-send"
+
+    # Step 2: end the session; resume will RemoteStart a new one
+    - action: logbook.log
+      data:
+        name: EV-laddning
+        message: laddboxen ignorerade pausen igen, stoppar sessionen (RemoteStop)
+        entity_id: sensor.ev_charge_status
+    - action: input_boolean.turn_on
+      target:
+        entity_id: input_boolean.ev_charge_stopped_remote
+    - action: switch.turn_off
+      continue_on_error: true
+      target:
+        entity_id: switch.charger_charge_control
+    - wait_template: >
+        {{ not is_state('sensor.charger_status_connector', 'Charging')
+           or states('sensor.charger_power_active_import') | float(0) < 0.5 }}
+      timeout: "00:01:00"
+      continue_on_timeout: true
+    - if: "{{ wait.completed }}"
+      then:
+        - action: logbook.log
+          data:
+            name: EV-laddning
+            message: sessionen stoppad, återupptas med RemoteStart
+            entity_id: sensor.ev_charge_status
+      else:
+        - action: input_boolean.turn_off
+          target:
+            entity_id: input_boolean.ev_charge_stopped_remote
+        - action: notify.family
+          data:
+            title: "Kunde inte pausa laddningen"
+            message: >
+              Laddboxen ignorerar pausen och laddar nu ({{ states('sensor.charger_power_active_import') }} kW).
+              Varken 0 A eller stopp av sessionen hjälpte.
+            data:
+              tag: ev_charge_selection
 
 # Watchdog after a resume (0 A hold -> max): the Kona sometimes stays SuspendedEV when current returns after a
 # hold, and the CTEK may then fault and end the session (seen 15/12, 16/12, 18/12). Escalates step by step and

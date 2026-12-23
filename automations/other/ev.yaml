@@ -4,6 +4,8 @@
 # If nobody answers within 5 min, input_select.ev_charge_default_mode decides.
 # "Bästa tiden" pauses by setting number.charger_session_current_limit (OCPP TxProfile bound to the running
 # transaction) to 0 A -> status SuspendedEVSE. ev_resume_paused_charging raises it back to max at the scheduled start.
+# Every 0 A set is followed by script.ev_verify_hold: CTEK firmware r4.12.10 (22/12) can ignore a hold sent right
+# after plug-in. It re-sends 0 A, then ends the session (RemoteStop) if needed; resume then uses RemoteStart.
 # The station-wide number.charger_maximum_current (ChargePointMaxProfile) is rejected by this CTEK, so it is not used.
 # Unplugging (or HA starting with the cable out) clears all pause/hold state: ev_reset_on_unplug.
 - alias: ev_charger_connected_choose_charge_mode
@@ -48,6 +50,9 @@
         entity_id: number.charger_session_current_limit
       data:
         value: 0
+    - action: script.turn_on
+      target:
+        entity_id: script.ev_verify_hold
     - variables:
         held: "{{ states('number.charger_session_current_limit') | float(-1) == 0 }}"
     - if: "{{ held }}"
@@ -164,6 +169,22 @@
            or as_timestamp(states('input_datetime.ev_scheduled_charge_start'), 0) <= as_timestamp(now()) }}
 
   actions:
+    # Session ended by script.ev_verify_hold (charger ignored the hold): start a new one instead
+    - if: "{{ is_state('input_boolean.ev_charge_stopped_remote', 'on') }}"
+      then:
+        - action: switch.turn_on
+          continue_on_error: true
+          target:
+            entity_id: switch.charger_charge_control
+        - action: input_boolean.turn_off
+          target:
+            entity_id:
+              - input_boolean.ev_charge_stopped_remote
+              - input_boolean.ev_charge_paused
+        - action: script.turn_on
+          target:
+            entity_id: script.ev_ensure_charging
+        - stop: "Resumed with RemoteStart"
     # After a restart the OCPP entity needs the charger to reconnect first
     - wait_template: "{{ not is_state('number.charger_session_current_limit', 'unavailable') }}"
       timeout: "00:10:00"
@@ -317,6 +338,9 @@
         entity_id: number.charger_session_current_limit
       data:
         value: 0
+    - action: script.turn_on
+      target:
+        entity_id: script.ev_verify_hold
     - action: input_boolean.turn_off
       target:
         entity_id:
@@ -364,6 +388,7 @@
           - input_boolean.ev_charge_paused
           - input_boolean.ev_charge_awaiting_choice
           - input_boolean.ev_charge_energy_limit
+          - input_boolean.ev_charge_stopped_remote
     - action: notify.family
       data:
         message: clear_notification

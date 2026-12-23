@@ -221,10 +221,12 @@
         {% from 'ev.jinja' import ev_start_txt %}
         {% set s = states('sensor.charger_status_connector') %}
         {% set lim = states('number.charger_session_current_limit') %}
+        {% set hold_wanted = is_state('input_boolean.ev_charge_paused', 'on') or is_state('input_boolean.ev_charge_awaiting_choice', 'on') or (is_number(lim) and lim | float == 0) %}
         {% if s in ['Available', 'unavailable', 'unknown'] %}Ej ansluten
+        {% elif s == 'Charging' and states('sensor.charger_power_active_import') | float(0) > 0.5 and hold_wanted %}Laddar trots paus – laddboxen ignorerar gränsen
         {% elif is_state('input_boolean.ev_charge_paused', 'on') %}Väntar på bästa tiden (start {{ ev_start_txt(states('input_datetime.ev_scheduled_charge_start')) }})
         {% elif is_state('input_boolean.ev_charge_awaiting_choice', 'on') %}Väntar på val
-        {% elif is_number(lim) and lim | float == 0 %}Pausad
+        {% elif (is_number(lim) and lim | float == 0) or is_state('input_boolean.ev_charge_stopped_remote', 'on') %}Pausad
         {% elif s == 'Charging' and is_state('input_boolean.ev_charge_energy_limit', 'on') %}Laddar ({{ state_attr('sensor.ev_charge_energy_needed', 'delivered_kwh') | float(0) | round(1) }}/{{ states('input_number.ev_charge_energy_target') | float(0) | round(0) | int }} kWh)
         {% elif s == 'Charging' %}Laddar
         {% elif s == 'SuspendedEV' %}Ansluten – bilen tar inte emot (full?)
@@ -241,9 +243,12 @@
           {% set s = states('sensor.charger_status_connector') %}
           {% set lim = states('number.charger_session_current_limit') %}
           {% if s in ['Available', 'unavailable', 'unknown', 'Faulted'] %}none
+          {% elif s == 'Charging' and states('sensor.charger_power_active_import') | float(0) > 0.5
+                  and (is_state('input_boolean.ev_charge_paused', 'on') or is_state('input_boolean.ev_charge_awaiting_choice', 'on')
+                       or (is_number(lim) and lim | float == 0)) %}now
           {% elif is_state('input_boolean.ev_charge_paused', 'on') %}best
           {% elif is_state('input_boolean.ev_charge_awaiting_choice', 'on') %}none
-          {% elif is_number(lim) and lim | float == 0 %}paused
+          {% elif (is_number(lim) and lim | float == 0) or is_state('input_boolean.ev_charge_stopped_remote', 'on') %}paused
           {% else %}now{% endif %}
 
   binary_sensor:

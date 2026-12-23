@@ -14,3 +14,9 @@ ev_charge_awaiting_choice:
 ev_charge_energy_limit:
   name: "Ladda bestämd mängd"
   icon: mdi:battery-charging-medium
+
+# The charger ignored a 0 A hold and script.ev_verify_hold ended the session (RemoteStop) instead.
+# Resume (ev_charge_now / ev_resume_paused_charging) then uses RemoteStart. Cleared on unplug.
+ev_charge_stopped_remote:
+  name: "EV-laddning stoppad via RemoteStop"
+  icon: mdi:stop-circle-outline
