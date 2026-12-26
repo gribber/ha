@@ -15,10 +15,13 @@
     the car's plateau is 10.5 kW; in the cold the battery first takes a reduced warm-up power
     P_w = clamp(7.8 + 0.2*T, 4.5, 10.5) kW for D = clamp(0.27*(5 - T), 0, 5) hours.
     Already charging at >= 10 kW means the battery is warm (D = 0).
-    Returns "P_w|D|P_max|T". temp overrides sensor.outdoor_min (for testing). -#}
+    T = sensor.outdoor_min_moving_average (5 min) rounded to whole degrees: raw outdoor_min moves in 1/16 degree
+    steps every 30 s, which flipped the best start between neighbouring 15-min slots (26/12).
+    Returns "P_w|D|P_max|T". temp overrides the sensor (for testing). -#}
 {% macro ev_power_model(temp=none) -%}
 {%- set pmax = 10.5 -%}
-{%- set t = (temp if temp is not none else states('sensor.outdoor_min')) | float(5) -%}
+{%- set avg = states('sensor.outdoor_min_moving_average') -%}
+{%- set t = (temp if temp is not none else (avg if is_number(avg) else states('sensor.outdoor_min')) | float(5) | round(0)) | float -%}
 {%- set pw = [[7.8 + 0.2 * t, 4.5] | max, pmax] | min -%}
 {%- set d = [[0.27 * (5 - t), 0] | max, 5] | min -%}
 {%- if temp is none and states('sensor.charger_power_active_import') | float(0) >= 10 -%}{%- set d = 0 -%}{%- endif -%}
