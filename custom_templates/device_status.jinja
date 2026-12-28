@@ -1,0 +1,85 @@
+{# Markdown for the "Status" dashboard view. Dead devices come from sensor.unavailable_devices ("since": {device_id: iso time}). #}
+
+{% macro device_kind(d) -%}
+{%- set ids = device_attr(d, 'identifiers') | string -%}
+{{- 'zigbee' if 'zigbee2mqtt_0x' in ids else 'matter' if "('matter'" in ids else 'other' -}}
+{%- endmacro %}
+
+{% macro device_link(d) -%}
+[{{ device_attr(d, 'name_by_user') or device_attr(d, 'name') or d }}](/config/devices/device/{{ d }})
+{%- endmacro %}
+
+{% macro device_integration(d) -%}
+{%- set entry = device_attr(d, 'config_entry_id') -%}
+{{- config_entry_attr(entry, 'domain') if entry else 'unknown' -}}
+{%- endmacro %}
+
+{# kind: zigbee, matter, other or all. Lists devices gone for at least min_days and less than max_days. #}
+{% macro dead_list(kind='all', min_days=0, max_days=100000, grouped=false) -%}
+{%- set ns = namespace(rows=[]) -%}
+{%- for d, t in (state_attr('sensor.unavailable_devices', 'since') or {}).items() -%}
+{%- set age = (now() - as_datetime(t)).total_seconds() / 86400 -%}
+{%- if min_days <= age < max_days and (kind == 'all' or device_kind(d) | trim == kind) -%}
+{%- set ns.rows = ns.rows + [{'id': d, 'since': t, 'integration': device_integration(d) | trim}] -%}
+{%- endif -%}
+{%- endfor -%}
+{%- if state_attr('sensor.unavailable_devices', 'since') is none %}
+⚠️ No data from sensor.unavailable_devices
+{% elif not ns.rows %}
+✅ Nothing to fix
+{% elif grouped -%}
+{%- for integration, rows in ns.rows | groupby('integration') %}
+
+**{{ integration }}** ({{ rows | count }})
+{% for r in rows | sort(attribute='since') %}
+- {{ device_link(r.id) }}{{ ' · ' ~ area_name(r.id) if area_name(r.id) }} · {{ relative_time(as_datetime(r.since)) }}
+{%- endfor %}
+{% endfor -%}
+{%- else -%}
+{%- for r in ns.rows | sort(attribute='since', reverse=true) %}
+- 🔴 {{ device_link(r.id) }}{{ ' · ' ~ area_name(r.id) if area_name(r.id) }}{{ ' · ' ~ r.integration if kind in ['other', 'all'] }} · {{ relative_time(as_datetime(r.since)) }}
+{%- endfor %}
+{% endif -%}
+{%- endmacro %}
+
+{% macro radio_summary(kind) -%}
+{%- set dead = (state_attr('sensor.unavailable_devices', 'since') or {}).keys() | list -%}
+{%- set ns = namespace(ok=[], total=0) -%}
+{%- for d in integration_entities('mqtt' if kind == 'zigbee' else kind) | map('device_id') | reject('none') | unique if device_kind(d) | trim == kind -%}
+{%- set ns.total = ns.total + 1 -%}
+{%- if d not in dead -%}
+{%- set ns.ok = ns.ok + [device_link(d) | trim] -%}
+{%- endif -%}
+{%- endfor -%}
+**{{ ns.ok | count }} of {{ ns.total }} available**
+
+<details><summary>Show available</summary>
+
+{% for link in ns.ok | sort %}
+- {{ link }}
+{%- endfor %}
+
+</details>
+{%- endmacro %}
+
+{# These two loop over "states" on purpose: that limits re-rendering to once a minute. #}
+{% macro weak_zigbee(min_lqi=80, max_hours=24) -%}
+{%- set ns = namespace(rows=[]) -%}
+{%- for s in states if s.domain == 'sensor' and s.state not in ['unavailable', 'unknown'] -%}
+{%- if s.entity_id.endswith('_linkquality') and s.state | int(255) < min_lqi -%}
+{%- set ns.rows = ns.rows + ['- 📶 ' ~ device_link(device_id(s.entity_id)) ~ ' · link quality ' ~ s.state] -%}
+{%- elif s.entity_id.endswith('_last_seen') and as_datetime(s.state, none) and now() - as_datetime(s.state) > timedelta(hours=max_hours) -%}
+{%- set ns.rows = ns.rows + ['- 🔇 ' ~ device_link(device_id(s.entity_id)) ~ ' · last seen ' ~ relative_time(as_datetime(s.state)) ~ ' ago'] -%}
+{%- endif -%}
+{%- endfor -%}
+{{ ns.rows | sort | join('\n') if ns.rows else '✅ Nothing to fix' }}
+{%- endmacro %}
+
+{% macro stale_temperatures(max_hours=3) -%}
+{%- set ns = namespace(rows=[]) -%}
+{%- for s in states if s.domain == 'sensor' and s.attributes.get('device_class') == 'temperature' and s.state not in ['unavailable', 'unknown'] and now() - s.last_reported > timedelta(hours=max_hours) -%}
+{%- set d = device_id(s.entity_id) -%}
+{%- set ns.rows = ns.rows + ['- 🌡️ ' ~ (('[' ~ s.name ~ '](/config/devices/device/' ~ d ~ ')') if d else s.name) ~ ' · ' ~ s.state ~ '° · ' ~ relative_time(s.last_reported) ~ ' ago'] -%}
+{%- endfor -%}
+{{ ns.rows | sort | join('\n') if ns.rows else '✅ Nothing to fix' }}
+{%- endmacro %}

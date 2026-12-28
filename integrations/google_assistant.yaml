@@ -26,8 +26,8 @@ entity_config:
     expose: true
   light.kitchen_table:
     expose: true
-  light.office_ceiling:
-    expose: true
+  # light.office_ceiling:
+  #   expose: true
   light.vardagsrum_bakre:
     expose: true
   light.vardagsrum_framre:
@@ -44,5 +44,5 @@ entity_config:
     expose: true
 
   # vacuum
-  vacuum.vac_it_ralph:
-    expose: true
+  # vacuum.vac_it_ralph:
+  #   expose: true

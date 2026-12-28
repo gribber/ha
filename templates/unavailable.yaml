@@ -1,49 +1,41 @@
-- trigger:
-    - platform: time_pattern
+# Devices where every entity is unavailable/unknown. Buttons, events, updates and scenes are
+# ignored, as they are often "unknown" (or keep a value) regardless of whether the device is alive.
+# "since" survives restarts, unlike last_changed, so it tells how long a device has been gone.
+- triggers:
+    - trigger: time_pattern
       minutes: "/10"
+    - trigger: event
+      event_type: event_template_reloaded
+  actions:
+    - variables:
+        dead: >
+          {% set ns = namespace(dead=[]) %}
+          {% for d in states | map(attribute='entity_id') | map('device_id') | reject('none') | unique %}
+            {% set es = device_entities(d) | reject('search', '^(button|event|update|scene)[.]') | list %}
+            {% if es and es | select('has_value') | list | count == 0 %}
+              {% set ns.dead = ns.dead + [d] %}
+            {% endif %}
+          {% endfor %}
+          {{ ns.dead }}
   sensor:
-    # - name: "Unavailable devices"
-    #   unique_id: db97aa67-8754-4885-9192-55d787a6b63b
-    #   state: " {{ this.attributes.get('devices', []) | count }}"
-    #   icon: >
-    #     {% set count = this.attributes.get('devices', []) | count %}
-    #     {{ 'mdi:numeric-9-plus-circle' if count > 9 else ('mdi:numeric-' ~ count ~ '-circle') }}
-    #   attributes:
-    #     devices: >
-    #       {% set devices = states
-    #         | map(attribute='entity_id')
-    #         | map('device_id')
-    #         | select()
-    #         | unique
-    #       %}
-    #       {% set ns = namespace(unavailable=[]) %}
-    #       {% for d in devices %}
-    #         {% set u = device_entities(d) | select('has_value') | list | count %}
-    #         {% if device_entities(d) | count > 0 and u == 0 %}
-    #           {% set ns.unavailable = ns.unavailable + [device_attr(d, 'name_by_user') or device_attr(d, 'name')]  %}
-    #         {% endif %}
-    #       {% endfor %} 
-    #       {{ ns.unavailable }}
     - name: "Unavailable devices"
       unique_id: db97aa67-8754-4885-9192-55d787a6b63b
-      state: "{{ this.attributes.get('devices', []) | count }}"
+      state: "{{ dead | count }}"
       icon: >
-        {% set count = this.attributes.get('devices', []) | count %}
+        {% set count = dead | count %}
         {{ 'mdi:numeric-9-plus-circle' if count > 9 else ('mdi:numeric-' ~ count ~ '-circle') }}
       attributes:
         devices: >
-          {% set all_devices = states | map(attribute='entity_id') | map('device_id') | select() | unique | list %}
-          {% set ns = namespace(unavailable=[]) %}
-          {% for d in all_devices %}
-            {% set entities = device_entities(d) %}
-            {% if entities | count > 0 %}
-              {% set non_functional = entities | map('states') | select('in', ['unavailable', 'unknown']) | list %}
-              {% if non_functional | count == entities | count %}
-                {% set name = device_attr(d, 'name_by_user') or device_attr(d, 'name') %}
-                {% if name and name != '' %}
-                  {% set ns.unavailable = ns.unavailable + [name] %}
-                {% endif %}
-              {% endif %}
-            {% endif %}
+          {% set ns = namespace(names=[]) %}
+          {% for d in dead %}
+            {% set ns.names = ns.names + [device_attr(d, 'name_by_user') or device_attr(d, 'name') or d] %}
           {% endfor %}
-          {{ ns.unavailable | unique | sort }}
+          {{ ns.names | sort }}
+        since: >
+          {% set old = this.attributes.get('since') or {} %}
+          {% set ns = namespace(since={}) %}
+          {% for d in dead %}
+            {% set t = old.get(d) or ((expand(device_entities(d)) | map(attribute='last_changed') | list or [now()]) | max).isoformat() %}
+            {% set ns.since = dict(ns.since, **{d: t}) %}
+          {% endfor %}
+          {{ ns.since }}
