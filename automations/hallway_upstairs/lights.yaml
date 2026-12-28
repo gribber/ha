@@ -94,6 +94,30 @@
                           entity_id:
                             - light.hallway_upstairs_1
 
+              # long press: dimmed (50%) if off or at full brightness, otherwise full
+              - alias: "on long pressed"
+                conditions: "{{ action in ['brightness_move_up'] }}"
+                sequence:
+                  - action: light.turn_on
+                    target:
+                      entity_id:
+                        - light.hallway_upstairs_2
+                    data:
+                      color_temp_kelvin: 2700
+                      # brightness is none when the light is off
+                      brightness: "{{ 128 if (state_attr('light.hallway_upstairs_2', 'brightness') or 255) > 190 else 255 }}"
+
+              - alias: "off long pressed"
+                conditions: "{{ action in ['brightness_move_down'] }}"
+                sequence:
+                  - action: light.turn_on
+                    target:
+                      entity_id:
+                        - light.hallway_upstairs_1
+                    data:
+                      color_temp_kelvin: 2700
+                      brightness: "{{ 128 if (state_attr('light.hallway_upstairs_1', 'brightness') or 255) > 190 else 255 }}"
+
       - conditions:
           - condition: trigger
             id:
