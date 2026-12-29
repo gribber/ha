@@ -4,7 +4,6 @@
     light.kitchen_window_1:
       state: &state "on"
       brightness: 200
-      color_temp: &color_temp 140
 
 - name: "hallway upstairs window lights cozy"
   id: e9c59e73-34f6-4da7-979b-d4ce9add888e
@@ -12,7 +11,6 @@
     light.hallway_upstairs_window:
       state: *state
       brightness: &brightness 120
-      color_temp: *color_temp
 
 - name: "livingroom window lights cozy"
   id: dbfc3b7c-b732-491a-ac8e-bc1430f90a1b
@@ -36,4 +34,4 @@
     light.laundry_room_window:
       state: *state
       brightness: *brightness
-      color_temp: *color_temp
+      color_temp_kelvin: *color_temp_kelvin

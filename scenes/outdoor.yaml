@@ -42,14 +42,6 @@
       brightness: 255
       # color_temp: *color_temp
 
-- name: "outdoor entre default"
-  id: 3a5b3d88-234e-4711-9241-a78ee8a4ba63
-  entities:
-    light.entre:
-      state: *state
-      brightness: *brightness
-      # color_temp: *color_temp
-
 - name: "outdoor entre movement"
   id: f084ea8d-7683-4f82-bc41-948984a91076
   entities:
@@ -73,10 +65,3 @@
       state: *state
       brightness: 255
       # color_temp: *color_temp
-
-- name: "testscene"
-  id: 55c0bef5-4749-4615-8edb-1ac215dba849
-  entities:
-    light.parkering_och_uppfart:
-      state: "on"
-      brightness: 255

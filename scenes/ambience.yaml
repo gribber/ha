@@ -9,7 +9,6 @@
     light.kitchen_lamp:
       state: *state
       brightness: *brightness
-      color_temp_kelvin: *color_temp_kelvin
     light.kitchen_bench:
       state: *state
       brightness: 1
@@ -28,7 +27,6 @@
     light.bedroom_window:
       state: *state
       brightness: 1
-      color_temp_kelvin: *color_temp_kelvin
 
 - name: "livingroom ambience lights cozy"
   id: 89d8eb7e-d51e-4824-bb9e-fb99e67204a9
@@ -44,7 +42,6 @@
     light.mushroom_lamp:
       state: *state
       brightness: *brightness
-      color_temp_kelvin: *color_temp_kelvin
 
 - name: "hallway downstairs ambience lights cozy"
   id: 0324aaf5-68e0-40e7-8e77-fd6f91bfb52f
